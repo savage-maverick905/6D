@@ -21,10 +21,22 @@ const oldError = console.error.bind(console);
 console.error = (...a) => { oldError(...a); if (errorBox) errorBox.textContent = a.join(' '); };
 function el(tag, text, parent = $('page')) { const e = document.createElement(tag); e.textContent = text; parent.append(e); return e; }
 function section(title, text, tag = 'p') { el('h2', title); return el(tag, text); }
+function controls(current) {
+  $('controls')?.remove();
+  const panel = el('div', ''); panel.id = 'controls'; $('view').after(panel);
+  for (const p of current.parameters) {
+    const label = el('label', `${p.label}: ${p.value} `, panel), input = document.createElement('input');
+    Object.assign(input, { type: 'range', min: p.min, max: p.max, step: p.step, value: p.value });
+    input.oninput = () => current.setParameter(p.id, +input.value);
+    label.append(input);
+  }
+  const info = el('p', '', panel);
+  current.on('partSelected', part => { info.textContent = `${part.label}: ${part.description}`; });
+}
 async function preview(code, status) {
-  errorBox = status; const id = ++run; scene?.destroy(); scene = null; status.textContent = '';
+  $('controls')?.remove(); errorBox = status; const id = ++run; scene?.destroy(); scene = null; status.textContent = '';
   const host = document.createElement('div'); host.style.height = '100%'; $('view').replaceChildren(host);
-  try { const next = await SixD.load({ container: host, code }); if (id !== run) next.destroy(); else scene = next; }
+  try { const next = await SixD.load({ container: host, source: 'lesson.6ds', code, read: async path => FILES[path] }); if (id !== run) next.destroy(); else { scene = next; controls(next); } }
   catch (e) { status.textContent = e.message; }
 }
 function show(n) {

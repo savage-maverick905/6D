@@ -2,7 +2,7 @@
 (function (root) {
 'use strict';
 function physics(scene, onCollision) {
-  const world = scene.physics, gravity = world.gravity ?? -9.81, H = 1/120, byId = new Map();
+  const world = scene.physics, gravity = world.gravity ?? -9.81, byId = new Map();
   const bodies = scene.bodies.map(a => {
     const node = scene.nodes.get(a.target), mesh = scene.meshes.find(m => m.node === node);
     if (!mesh || node.parent) throw new Error(`Physics body "${a.target}" must be a top-level shape`);
@@ -29,7 +29,7 @@ function physics(scene, onCollision) {
     const k = over.indexOf(Math.min(...over)), n = [0,0,0]; n[k] = Math.sign(d[k]) || 1;
     return [n, over[k]];
   }
-  function substep() {
+  function substep(H) {
     for (const s of springs) {
       const d = [0,1,2].map(i => s.b.node.pos[i] - s.a.node.pos[i]), l = Math.hypot(...d) || 1, n = d.map(v => v/l);
       const rel = n.reduce((t, v, i) => t + v*(s.b.v[i] - s.a.v[i]), 0), force = s.k*(l - s.length) + s.c*rel;
@@ -58,10 +58,9 @@ function physics(scene, onCollision) {
       if (vn < -1) { onCollision(a.node); onCollision(b.node); }
     }
   }
-  let acc = 0;
   return {
     step(dt) {
-      for (acc += dt; acc >= H; acc -= H) { substep(); }
+      const n = Math.ceil(dt*120); for (let i = 0; i < n; i++) substep(dt/n);
       for (const b of bodies) b.f = [0,0,0];
       return bodies.some(b => Math.hypot(...b.v) > .01) || springs.length > 0;
     },

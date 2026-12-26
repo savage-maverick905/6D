@@ -4,3 +4,12 @@ Core renderer, 6DL parser and scripting, imports and instances, animation, Studi
 
 ## 1.0.0-alpha.8
 Academy lessons 14-29; script errors now show in the Academy.
+
+## 1.0.0-alpha.9
+Academy lessons 30-42 (animation and reusable models).
+
+## 1.0.0-alpha.10
+Academy lessons 43-56 with sliders and part descriptions; fixed forces being lost on high refresh rate screens.
+
+## 1.0.0-alpha.11
+Landing page and API keys in the main project; the old demo is now demo.html.

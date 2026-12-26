@@ -1,4 +1,4 @@
-/* 6D Engine 1.0.0-alpha.8. MIT License. No dependencies. */
+/* 6D Engine 1.0.0-alpha.11. MIT License. No dependencies. */
 (function (root) {
 'use strict';
 const TAU = Math.PI * 2, RAD = Math.PI / 180;
@@ -678,7 +678,7 @@ async function load({ container, source, code, read: reader }) {
     throw error;
   }
 }
-const SixD = { schema:SCHEMA, version:'1.0.0-alpha.8', load, parse, build, resolve, createRuntime, SixDError };
+const SixD = { schema:SCHEMA, version:'1.0.0-alpha.11', load, parse, build, resolve, createRuntime, SixDError };
 if (typeof module !== 'undefined') module.exports = SixD;
 root.SixD = SixD;
 if (root.document) {

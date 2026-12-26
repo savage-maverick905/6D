@@ -56,7 +56,7 @@ Open `studio/index.html`. It has an editor with line numbers and error line, liv
 Not yet in Studio: syntax highlighting, autocomplete, asset library, material editor, animation timeline, documentation panel, renaming or removing files.
 
 ## Phase 4: 6D Academy
-Open `academy/index.html`. Lessons 1 to 29 (Modules 1 to 4) are written, with progress tracking and an element reference. Lessons 30 to 70, the separate keyword, API, error and glossary references are not written yet.
+Open `academy/index.html`. Lessons 1 to 56 (Modules 1 to 8) are written, with progress tracking and an element reference. Lessons 57 to 70, the separate keyword, API, error and glossary references are not written yet.
 
 ## Phase 5 (first part)
 `<part id label description explode="x y z">` groups a component. `<parameter id label min max value step unit>` plus `on change(id, value)`. Host: scene.parameters, setParameter, explode(0..1), on("partSelected"). See examples/lesson.html.
@@ -68,3 +68,6 @@ Not yet: physics, cross-sections, measurement, guided steps, extrude, lathe, cus
 
 ## Procedural shapes
 `<extrude points="x z, ..." height>` (simple outline, no holes), `<lathe points="radius y, ...">`, `<mesh vertices="x y z, ..." faces="0 1 2, ...">`, `<repeat count offset rotate>` (ids inside become id.0, id.1, ...). Not yet: holes in extrusions, parametric surfaces, booleans. See examples/parts.html.
+
+## Website and keys (Vercel)
+Set ADMIN_PASSWORD and SIGNING_SECRET (24+ characters each) and redeploy. Revoke with REVOKED_KEYS=id,id.

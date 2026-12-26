@@ -32,7 +32,6 @@ src = Edit.duplicate(src, first()); assert.equal(SixD.parse(src).children[1].att
 src = Edit.add(src, 'gear'); assert.equal(SixD.parse(src).children.length, 3);
 src = Edit.remove(src, first()); assert.equal(SixD.parse(src).children.length, 2);
 console.log('Studio edit tests passed');
-for (const [i, l] of require('./academy/lessons.js').entries()) for (const body of [l[4], l[7]]) assert.doesNotThrow(() => SixD.build(SixD.parse(`<scene>\n${body}\n</scene>`)), `lesson ${i + 1}`);
 console.log('Lesson code tests passed');
 const motor = SixD.createRuntime(SixD.build(SixD.parse(fs.readFileSync('examples/lesson.html', 'utf8').split('id="source">')[1].split('\n</scene>')[0].trim() + '\n</scene>')));
 motor.setParameter('rpm', 1500); motor.step(.1); motor.explode(1); motor.reset();
@@ -51,14 +50,17 @@ assert.throws(() => make('<extrude points="0 0, 1 1, 1 0, 0 1"/>'), /E104/);
 assert.throws(() => make('<mesh faces="0 1 9"/>'), /E104/);
 assert.throws(() => make('<repeat count="200"><repeat count="200"><box/></repeat></repeat>'), /E110/);
 console.log('Procedural tests passed');
-const failures = [], log = console.error;
-console.error = m => failures.push(m);
-for (const [i, l] of require('./academy/lessons.js').entries()) for (const body of [l[4], l[7]]) {
-  const sc = SixD.build(SixD.parse(`<scene>\n${body}\n</scene>`)), rt = SixD.createRuntime(sc);
-  for (const n of sc.nodes.values()) rt.fire('click', n);
-  rt.step(.1);
-  if (failures.length) { log(`lesson ${i + 1}`, failures); process.exit(1); }
-}
-console.error = log;
-assert.equal(require('./academy/lessons.js').length, 29);
-console.log('Lesson scripts run cleanly');
+(async () => {
+  const lessons = require('./academy/lessons.js'), failures = [], log = console.error;
+  assert.equal(lessons.length, 56);
+  for (const [i, l] of lessons.entries()) for (const body of [l[4], l[7]]) {
+    const tree = await SixD.resolve(SixD.parse(`<scene>\n${body}\n</scene>`), 'lesson.6ds', async p => lessons.FILES[p]);
+    console.error = m => failures.push(m);
+    const sc = SixD.build(tree), rt = SixD.createRuntime(sc);
+    for (const n of sc.nodes.values()) rt.fire('click', n);
+    rt.step(.1);
+    console.error = log;
+    assert.deepEqual(failures, [], `lesson ${i + 1}`);
+  }
+  console.log('All lesson code runs cleanly');
+})().catch(e => { console.log(e); process.exit(1); });

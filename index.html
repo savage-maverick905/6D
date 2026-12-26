@@ -1,24 +1,97 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>6D Engine demo</title>
-<style>body{background:#1E1E1E;color:#F2F2F2;font-family:Poppins,system-ui,sans-serif;max-width:720px;margin:auto;padding:16px}button{background:#ED6627;color:#1E1E1E;border:0;border-radius:6px;padding:12px;margin:4px 2px}</style>
-<h1>6D Engine</h1>
-<sixd-scene>
-  <box id="cube" size="2 2 2" color="#ED6627"></box>
-  <torus radius="2" tube="0.15" color="#00ADEF"></torus>
-</sixd-scene>
-<h2>Two motors: tap the left one</h2>
-<div id="motor"></div>
-<div id="bar"></div>
+<title>6D Engine: build 3D with code</title>
+<meta name="description" content="A lightweight 3D modelling and simulation engine with its own language, for the web.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&display=swap">
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:#1E1E1E;color:#F2F2F2;font:16px/1.6 Poppins,system-ui,sans-serif}
+a{color:#00ADEF;text-decoration:none}
+nav,section,footer{max-width:1040px;margin:auto;padding:16px 20px}
+nav{display:flex;flex-wrap:wrap;gap:18px;align-items:center}nav .logo{margin-right:auto;display:flex;gap:10px;align-items:center;font-weight:800;color:#F2F2F2}
+h1{font-size:clamp(2.4rem,8vw,4.6rem);line-height:1.05;margin:24px 0 12px;font-weight:800}h1 span{background:linear-gradient(90deg,#ED6627,#FFAD80,#00ADEF);-webkit-background-clip:text;background-clip:text;color:transparent}
+h2{font-size:1.8rem;margin:32px 0 12px}
+.btn,button{display:inline-block;background:#ED6627;color:#1E1E1E;border:0;border-radius:999px;padding:12px 22px;font:600 1rem Poppins,system-ui,sans-serif;cursor:pointer;margin:4px 6px 4px 0}
+.ghost{background:transparent;color:#F2F2F2;border:1px solid #555}
+#hero{height:clamp(300px,48vw,460px);margin-top:24px;border:1px solid #383838;border-radius:20px;overflow:hidden;background:#171717}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.card{background:#272727;border:1px solid #383838;border-radius:16px;padding:18px;color:#F2F2F2;transition:transform .2s,border-color .2s}
+a.card:hover{transform:translateY(-4px);border-color:#ED6627}.card h3{margin:0 0 6px;color:#FFAD80}
+pre{background:#141414;border:1px solid #383838;border-radius:14px;padding:16px;white-space:pre-wrap;word-break:break-all;font:13px/1.6 ui-monospace,monospace}
+input{width:100%;padding:12px;margin:4px 0 12px;border-radius:10px;border:1px solid #555;background:#1E1E1E;color:#F2F2F2;font:inherit}
+footer{color:#aaa;border-top:1px solid #383838;margin-top:48px}
+</style>
+<nav>
+  <a class="logo" href="#"><svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 2 36 11v18L20 38 4 29V11z" fill="none" stroke="#ED6627" stroke-width="3"/><path d="M4 11l16 9 16-9M20 20v18" fill="none" stroke="#00ADEF" stroke-width="3"/></svg>6D Engine</a>
+  <a href="studio/">Studio</a><a href="academy/">Academy</a><a href="#keys">API keys</a>
+</nav>
+<section>
+  <h1>Build 3D worlds<br><span>by writing them.</span></h1>
+  <p>6D Engine turns a simple language called 6DL into interactive 3D models and lessons in the browser. No modelling software, no build step.</p>
+  <a class="btn" href="studio/">Open Studio</a><a class="btn ghost" href="academy/">Learn 6DL</a>
+  <div id="hero" aria-label="Two meshing gears"></div>
+</section>
+<section>
+  <h2>What you can do</h2>
+  <div class="grid">
+    <a class="card" href="examples/lesson.html"><h3>Teach with parts</h3>Tap components, read what they do and explode the model.</a>
+    <a class="card" href="examples/physics.html"><h3>Simulate</h3>Simplified gravity, collisions and springs.</a>
+    <a class="card" href="examples/parts.html"><h3>Model mechanics</h3>Gears, extrusions, lathe shapes and patterns.</a>
+    <a class="card" href="demo.html"><h3>Reuse models</h3>Import one file and place it many times.</a>
+  </div>
+</section>
+<section>
+  <h2>Your first scene</h2>
+  <pre>&lt;sixd-scene&gt;
+  &lt;box size="2 2 2" color="#ED6627"&gt;&lt;/box&gt;
+&lt;/sixd-scene&gt;
+&lt;script src="6d-engine.js"&gt;&lt;/script&gt;</pre>
+</section>
+<section id="keys">
+  <h2>API keys</h2>
+  <p>One key per project, so you can switch any of them off. Creating keys needs the owner’s admin password. A key does not stop visitors copying the engine.</p>
+  <form id="form" class="card">
+    <label>Admin password<input name="password" type="password" required autocomplete="current-password"></label>
+    <label>Project name<input name="project" required maxlength="40"></label>
+    <label>Allowed domain (optional)<input name="domain" placeholder="myapp.vercel.app"></label>
+    <button>Create key</button>
+  </form>
+  <pre id="out" role="status">Your key appears here once. Copy it.</pre>
+  <h3>Created on this device</h3><pre id="list"></pre>
+</section>
+<footer>6D Engine, alpha. MIT licensed.</footer>
+<textarea hidden id="scene">
+<scene background="#171717">
+  <camera position="0.8 4.5 5.5" target="0.8 0 0" fov="42"/>
+  <gear id="a" teeth="24" radius="2" thickness="0.5" hole-radius="0.5" color="#ED6627"/>
+  <gear id="b" teeth="12" radius="1.04" thickness="0.5" hole-radius="0.25" color="#00ADEF" position="2.85 0 0"/>
+  <cylinder radius="0.4" height="1.1" material="steel"/>
+  <cylinder radius="0.2" height="1.1" position="2.85 0 0" material="steel"/>
+  <animation target="a" property="rotation.y" from="5.25" to="365.25" duration="12s" loop="true"/>
+  <animation target="b" property="rotation.y" from="-4.5" to="-364.5" duration="6s" loop="true"/>
+</scene>
+</textarea>
 <script src="6d-engine.js"></script>
 <script>
-SixD.load({ container: '#motor', source: 'lesson.6ds' }).then(scene => {
-  for (const name of ['play', 'pause', 'restart', 'front', 'back', 'side', 'top', 'isometric', 'reset', 'fullscreen']) {
-    const b = document.createElement('button');
-    b.textContent = name;
-    b.onclick = () => name === 'play' ? scene.play() : name === 'pause' ? scene.pause() : name === 'restart' ? scene.reset() : name === 'reset' ? scene.resetCamera() : name === 'fullscreen' ? scene.fullscreen() : scene.setView(name);
-    document.getElementById('bar').append(b);
-  }
-}).catch(e => console.error(e.message));
+const $ = id => document.getElementById(id);
+SixD.load({ container: '#hero', code: $('scene').value.trim().replace('0.8 4.5 5.5', innerWidth < 600 ? '0.8 6.5 8' : '0.8 4.5 5.5') }).then(s => { if (matchMedia('(prefers-reduced-motion: reduce)').matches) s.pause(); }).catch(e => console.error(e.message));
+let saved = [];
+try { saved = JSON.parse(localStorage.getItem('6d-keys')) || []; } catch {}
+const list = () => { $('list').textContent = saved.map(k => `${k.project}: ${k.id}`).join('\n') || 'None yet'; };
+$('form').onsubmit = async event => {
+  event.preventDefault();
+  const values = Object.fromEntries(new FormData(event.target));
+  $('out').textContent = 'Creating...';
+  try {
+    const response = await fetch('/api/keys', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values) });
+    const data = await response.json();
+    if (!response.ok) return void ($('out').textContent = data.error);
+    $('out').textContent = `Key:\n${data.key}\n\nScript tag:\n<script src="${location.origin}/api/engine?key=${data.key}"><\/script>`;
+    saved.push({ project: values.project, id: data.id });
+    try { localStorage.setItem('6d-keys', JSON.stringify(saved)); } catch {}
+    list();
+  } catch { $('out').textContent = 'Request failed. Key creation only works on the deployed Vercel site.'; }
+};
+list();
 </script>
 </html>

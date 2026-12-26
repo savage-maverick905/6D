@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>6D physics example</title>
+<style>body{background:#1E1E1E;color:#F2F2F2;font:16px system-ui,sans-serif;margin:16px}#view{height:420px}button{padding:8px 12px;background:#ED6627;border:0;border-radius:6px}</style>
+<h1>Gravity, collisions and a spring</h1>
+<p>Simplified physics for illustration. Bodies do not rotate, and results are not validated.</p>
+<div id="view"></div>
+<button id="again">Drop again</button>
+<textarea hidden id="source">
+<scene>
+  <camera position="0 4 11" target="0 1.5 0"/>
+  <physics gravity="-9.81" ground="0"/>
+  <plane width="10" depth="6" color="#3a3a3a"/>
+  <sphere id="ball" radius="0.6" position="-2 4 0" color="#ED6627"/>
+  <sphere id="ball2" radius="0.6" position="-1.7 6 0" color="#00ADEF"/>
+  <box id="anchor" size="0.4 0.4 0.4" position="2.5 4 0" material="steel"/>
+  <box id="weight" size="1 1 1" position="2.5 1.5 0" color="#FFAD80"/>
+  <body target="ball" bounce="0.8"/>
+  <body target="ball2" bounce="0.8"/>
+  <body target="anchor" fixed="true"/>
+  <body target="weight" mass="2"/>
+  <spring a="anchor" b="weight" stiffness="30" length="2"/>
+</scene>
+</textarea>
+<script src="../6d-engine.js"></script>
+<script src="../6d-physics.js"></script>
+<script>
+SixD.load({ container: '#view', code: document.getElementById('source').value.trim() })
+  .then(scene => { document.getElementById('again').onclick = () => scene.reset(); });
+</script>
+</html>

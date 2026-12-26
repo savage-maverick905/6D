@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Electric motor lesson</title>
+<style>body{background:#1E1E1E;color:#F2F2F2;font:16px/1.6 Poppins,system-ui,sans-serif;max-width:720px;margin:auto;padding:16px}#view{height:340px}button{font:inherit;background:#ED6627;color:#1E1E1E;border:0;border-radius:6px;padding:8px 12px;margin:4px 2px}input{width:100%}</style>
+<h1>Electric motor</h1>
+<p>Current in the coils of the stator makes a magnetic field that turns the rotor, and the shaft carries that turning out of the motor. Tap a part to identify it. This is a visual model, not a physics simulation.</p>
+<div id="view"></div>
+<p id="info" role="status">No part selected.</p>
+<div id="controls"></div>
+<h2>Check yourself</h2>
+<p id="task">Tap the part that carries the turning out of the motor.</p>
+<p>Which part stays still?</p>
+<div id="quiz"></div>
+<p id="progress">Progress: 0 of 2</p>
+<script src="../6d-engine.js"></script>
+<textarea hidden id="source">
+<scene name="Motor">
+  <camera position="5 4 7"/>
+  <part id="shaft" label="Shaft" description="Carries rotation to the load." explode="0 0 2">
+    <cylinder radius="0.25" height="5" material="steel" rotation="90 0 0"/>
+  </part>
+  <group id="spinner">
+    <part id="rotor" label="Rotor" description="Turns inside the stator.">
+      <cylinder radius="1" height="2" color="#ED6627" rotation="90 0 0"/>
+      <box size="0.3 0.3 2.1" position="0 1 0" color="#00ADEF"/>
+    </part>
+  </group>
+  <part id="stator" label="Stator" description="Fixed outer part that holds the coils." explode="0 0 -3">
+    <tube radius="1.6" inner="1.25" height="2" material="glass" rotation="90 0 0"/>
+  </part>
+  <parameter id="rpm" label="Motor speed (slowed on screen)" min="0" max="3000" value="1000" step="100" unit="RPM"/>
+  <animation id="spin" target="spinner" property="rotation.z" from="0" to="360" duration="1s" loop="true"/>
+  <script>
+    on change(rpm, value) { spin.setSpeed(value / 3000); }
+  </script>
+</scene>
+</textarea>
+<script>
+const $ = id => document.getElementById(id);
+const make = (tag, text, parent) => { const e = document.createElement(tag); e.textContent = text; parent.append(e); return e; };
+const done = new Set();
+const complete = task => { done.add(task); $('progress').textContent = `Progress: ${done.size} of 2`; };
+SixD.load({ container: '#view', code: $('source').value.trim() }).then(scene => {
+  for (const [name, fn] of [['Start', () => scene.play()], ['Stop', () => scene.pause()], ['Explode', () => scene.explode(1)], ['Assemble', () => scene.explode(0)], ['Reset', () => { scene.reset(); for (const p of scene.parameters) $(p.id).value = p.value; }]]) make('button', name, $('controls')).onclick = fn;
+  for (const p of scene.parameters) {
+    const label = make('label', `${p.label}: ${p.value} ${p.unit}`, $('controls'));
+    const input = document.createElement('input');
+    Object.assign(input, { type: 'range', id: p.id, min: p.min, max: p.max, step: p.step, value: p.value });
+    input.oninput = () => { scene.setParameter(p.id, +input.value); label.textContent = `${p.label}: ${input.value} ${p.unit}`; };
+    $('controls').append(input);
+  }
+  scene.on('partSelected', part => {
+    $('info').textContent = `${part.label}: ${part.description}`;
+    if (part.id === 'shaft') { complete('identify'); $('task').textContent = 'Correct, that is the shaft.'; }
+  });
+  for (const answer of ['Rotor', 'Stator', 'Shaft']) make('button', answer, $('quiz')).onclick = e => {
+    if (answer === 'Stator') { complete('quiz'); e.target.textContent = 'Stator is correct'; } else e.target.textContent = `${answer} turns. Try again`;
+  };
+});
+</script>
+</html>

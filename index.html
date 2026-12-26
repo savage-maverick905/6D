@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>6D Engine demo</title>
+<style>body{background:#1E1E1E;color:#F2F2F2;font-family:Poppins,system-ui,sans-serif;max-width:720px;margin:auto;padding:16px}button{background:#ED6627;color:#1E1E1E;border:0;border-radius:6px;padding:12px;margin:4px 2px}</style>
+<h1>6D Engine</h1>
+<sixd-scene>
+  <box id="cube" size="2 2 2" color="#ED6627"></box>
+  <torus radius="2" tube="0.15" color="#00ADEF"></torus>
+</sixd-scene>
+<h2>Two motors: tap the left one</h2>
+<div id="motor"></div>
+<div id="bar"></div>
+<script src="6d-engine.js"></script>
+<script>
+SixD.load({ container: '#motor', source: 'lesson.6ds' }).then(scene => {
+  for (const name of ['play', 'pause', 'restart', 'front', 'back', 'side', 'top', 'isometric', 'reset', 'fullscreen']) {
+    const b = document.createElement('button');
+    b.textContent = name;
+    b.onclick = () => name === 'play' ? scene.play() : name === 'pause' ? scene.pause() : name === 'restart' ? scene.reset() : name === 'reset' ? scene.resetCamera() : name === 'fullscreen' ? scene.fullscreen() : scene.setView(name);
+    document.getElementById('bar').append(b);
+  }
+}).catch(e => console.error(e.message));
+</script>
+</html>

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>6D Academy</title>
+<style>body{background:#1E1E1E;color:#F2F2F2;font:16px/1.6 Poppins,system-ui,sans-serif;max-width:720px;margin:auto;padding:16px}h1,h2{line-height:1.2}h2{font-size:1.1rem;margin-bottom:4px}select,input,button{font:inherit;background:#2b2b2b;color:#F2F2F2;border:1px solid #555;border-radius:4px;padding:8px;max-width:100%}button.main{background:#ED6627;color:#1E1E1E}pre,textarea{font:13px/1.5 ui-monospace,monospace;background:#171717;color:#F2F2F2;padding:8px;white-space:pre-wrap}textarea{width:100%;box-sizing:border-box;min-height:160px}#view{height:300px}.options button{display:block;margin:4px 0}</style>
+<p><strong>6D Academy</strong> <span id="progress"></span></p>
+<select id="menu" aria-label="Lesson"></select>
+<main id="page"></main>
+<h2>Element reference</h2>
+<input id="search" placeholder="Search, for example radius">
+<pre id="ref"></pre>
+<script src="../6d-engine.js"></script>
+<script src="../6d-physics.js"></script>
+<script src="lessons.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let done = [], index = 0, scene = null, run = 0;
+try { done = JSON.parse(localStorage.getItem('6d-academy')) || []; } catch {}
+const wrap = body => `<scene>\n${body}\n</scene>`;
+let errorBox = null;
+const oldError = console.error.bind(console);
+console.error = (...a) => { oldError(...a); if (errorBox) errorBox.textContent = a.join(' '); };
+function el(tag, text, parent = $('page')) { const e = document.createElement(tag); e.textContent = text; parent.append(e); return e; }
+function section(title, text, tag = 'p') { el('h2', title); return el(tag, text); }
+async function preview(code, status) {
+  errorBox = status; const id = ++run; scene?.destroy(); scene = null; status.textContent = '';
+  const host = document.createElement('div'); host.style.height = '100%'; $('view').replaceChildren(host);
+  try { const next = await SixD.load({ container: host, code }); if (id !== run) next.destroy(); else scene = next; }
+  catch (e) { status.textContent = e.message; }
+}
+function show(n) {
+  index = n;
+  const [title, goal, explain, syntax, example, exercise, expected, solution, mistake, question, options] = LESSONS[n];
+  $('page').replaceChildren(); el('h1', `${n + 1}. ${title}`);
+  section('Objective', goal); section('Explanation', explain); section('Syntax', syntax, 'pre'); section('Try it', 'Edit the code, then run it.');
+  const code = el('textarea', wrap(example)); code.setAttribute('aria-label', 'Example code'); code.spellcheck = false;
+  const run1 = el('button', 'Run'); run1.className = 'main';
+  const status = el('pre', ''), view = el('div', ''); view.id = 'view';
+  run1.onclick = () => preview(code.value, status);
+  section('Practice', exercise); section('Expected result', expected);
+  el('button', 'Show solution').onclick = () => { code.value = wrap(solution); preview(code.value, status); };
+  section('Common mistake', mistake); section('Knowledge check', question);
+  const box = el('div', ''), feedback = el('p', ''); box.className = 'options';
+  const shift = n % options.length;
+  [...options.slice(shift), ...options.slice(0, shift)].forEach(option => {
+    el('button', option, box).onclick = () => {
+      if (option !== options[0]) return void (feedback.textContent = 'Not yet. Read the explanation and try again.');
+      feedback.textContent = 'Correct. Lesson complete.';
+      if (!done.includes(n)) done.push(n);
+      try { localStorage.setItem('6d-academy', JSON.stringify(done)); } catch {}
+      menu();
+    };
+  });
+  if (n + 1 < LESSONS.length) el('button', `Next: ${LESSONS[n + 1][0]}`).onclick = () => { show(n + 1); scrollTo(0, 0); };
+  menu(); preview(code.value, status);
+}
+function menu() {
+  $('menu').replaceChildren(...LESSONS.map((l, i) => new Option(`${i + 1}. ${l[0]}${done.includes(i) ? ' (done)' : ''}`, i, false, i === index)));
+  $('progress').textContent = `${done.length} of ${LESSONS.length} lessons complete`;
+}
+function reference() {
+  const q = $('search').value.toLowerCase();
+  $('ref').textContent = Object.entries(SixD.schema).map(([tag, a]) => `${tag}: ${Object.keys(a).join(', ')}`).filter(line => line.toLowerCase().includes(q)).join('\n') || 'No match';
+}
+$('menu').onchange = e => show(+e.target.value);
+$('search').oninput = reference;
+reference(); show(0);
+</script>
+</html>

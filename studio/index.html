@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>6D Studio</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#1E1E1E;color:#F2F2F2;font:14px Poppins,system-ui,sans-serif}
+header,.bar{display:flex;flex-wrap:wrap;gap:6px;padding:8px;align-items:center}
+button,select,input,.open{background:#2b2b2b;color:#F2F2F2;border:1px solid #555;border-radius:4px;padding:8px;font:inherit}
+button.main{background:#ED6627;color:#1E1E1E;border-color:#ED6627}
+main{display:grid;gap:8px;padding:8px}
+#view{height:45vh;border:1px solid #444}
+#code{display:flex;height:45vh;border:1px solid #444}
+textarea,#gutter{font:13px/20px ui-monospace,monospace;margin:0;padding:8px;border:0}
+textarea{flex:1;min-width:0;background:#171717;color:#F2F2F2;resize:none;white-space:pre}
+#gutter{overflow:hidden;text-align:right;color:#999;background:#222;white-space:pre}
+#gutter b{color:#1E1E1E;background:#FFAD80}
+#tree button{display:block;border:0;background:none;text-align:left;width:100%}
+#tree button.on{color:#00ADEF}
+#props label{display:flex;justify-content:space-between;gap:8px;margin:4px 0}
+#log{white-space:pre-wrap;color:#FFAD80;max-height:160px;overflow:auto;font-family:ui-monospace,monospace}
+@media(min-width:900px){main{grid-template-columns:200px 1fr 1fr 240px}#view,#code{height:70vh}#log{grid-column:1/-1}aside{max-height:70vh;overflow:auto}}
+</style>
+<header>
+  <strong>6D Studio</strong>
+  <select id="files" aria-label="Project file"></select>
+  <button id="newScene">New scene</button><button id="newModel">New model</button>
+  <label class="open">Import <input id="open" type="file" multiple accept=".6ds,.6dm,.json" hidden></label>
+  <button id="export" class="main">Export file</button><button id="backup">Back up project</button>
+</header>
+<div class="bar">
+  <select id="add" aria-label="Add shape"><option value="">Add shape</option></select>
+  <button id="duplicate">Duplicate</button><button id="delete">Delete</button>
+  <button id="undo">Undo</button><button id="redo">Redo</button>
+  <button id="play">Play</button><button id="pause">Pause</button><button id="reset">Reset</button>
+</div>
+<main>
+  <aside id="tree" aria-label="Scene hierarchy"></aside>
+  <div id="code"><pre id="gutter"></pre><textarea id="text" spellcheck="false" aria-label="6DL source"></textarea></div>
+  <div id="view"></div>
+  <aside id="props" aria-label="Inspector"></aside>
+  <div id="log" role="log"></div>
+</main>
+<script src="../6d-engine.js"></script>
+<script src="../6d-physics.js"></script>
+<script src="edit.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const NEW = { '6ds': '<scene name="Untitled">\n  <box id="box1" color="#ED6627"/>\n</scene>\n', '6dm': '<model name="Untitled" version="1.0.0">\n  <box id="box1"/>\n</model>\n' };
+let files = { 'main.6ds': NEW['6ds'] }, current = 'main.6ds', selected = null, scene = null, run = 0, timer, db, history = {};
+const log = m => { $('log').textContent = (m + '\n\n' + $('log').textContent).slice(0, 4000); };
+for (const name of ['log', 'warn', 'error']) { const old = console[name].bind(console); console[name] = (...a) => { old(...a); log(a.join(' ')); }; }
+
+const store = mode => db.transaction('p', mode).objectStore('p');
+const save = () => { try { store('readwrite').put({ files, current }, 'project'); } catch { log('Saving is unavailable here. Use Back up project.'); } };
+const openDb = () => new Promise(done => {
+  try {
+    const request = indexedDB.open('6d-studio', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('p');
+    request.onerror = () => done();
+    request.onsuccess = () => { db = request.result; const get = store().get('project'); get.onsuccess = () => { if (get.result) ({ files, current } = get.result); done(); }; get.onerror = () => done(); };
+  } catch { done(); }
+});
+
+const past = () => history[current] ??= { undo: [], redo: [], last: 0 };
+function change(value, typing) {
+  const h = past();
+  if (!typing || Date.now() - h.last > 800) { h.undo.push(files[current]); if (h.undo.length > 100) h.undo.shift(); }
+  h.last = typing ? Date.now() : 0; h.redo = []; files[current] = value;
+  if (!typing) $('text').value = value;
+  refresh(typing ? 500 : 0);
+}
+function step(from, to) {
+  const h = past(); if (!h[from].length) return;
+  h[to].push(files[current]); files[current] = h[from].pop(); h.last = 0; show();
+}
+function gutter(bad) {
+  $('gutter').innerHTML = files[current].split('\n').map((_, i) => i + 1 === bad ? `<b>${i + 1}</b>` : i + 1).join('\n');
+}
+function tree() {
+  try { return SixD.parse(files[current], current); } catch { return null; }
+}
+function find(node, at) { return !node ? null : node.at === at ? node : node.children.map(c => find(c, at)).find(Boolean); }
+function panels() {
+  const root = tree(); $('tree').replaceChildren(); $('props').replaceChildren();
+  if (!root) return;
+  (function list(node, depth) {
+    const b = document.createElement('button');
+    b.textContent = node.tag + (node.attrs.id ? ' #' + node.attrs.id : ''); b.style.paddingLeft = depth * 12 + 4 + 'px';
+    b.className = node.at === selected ? 'on' : ''; b.onclick = () => { selected = node.at; panels(); };
+    $('tree').append(b); node.children.forEach(c => list(c, depth + 1));
+  })(root, 0);
+  const node = find(root, selected);
+  if (!node) return;
+  for (const key of Object.keys(SixD.schema[node.tag])) {
+    const label = document.createElement('label'), input = document.createElement('input'), value = node.attrs[key];
+    input.value = value === undefined ? '' : Array.isArray(value) ? (Array.isArray(value[0]) ? value.map(g => g.join(' ')).join(', ') : value.join(' ')) : value; input.size = 12;
+    input.onchange = () => change(Edit.setAttr(files[current], node, key, input.value));
+    label.append(key, input); $('props').append(label);
+  }
+}
+function refresh(delay = 0) {
+  clearTimeout(timer); gutter(); save();
+  timer = setTimeout(async () => {
+    panels(); const id = ++run;
+    scene?.destroy(); scene = null;
+    const host = document.createElement('div'); host.style.height = '100%'; $('view').replaceChildren(host);
+    try {
+      const next = await SixD.load({ container: host, source: current, code: files[current], read: async path => { if (!Object.hasOwn(files, path)) throw new SixD.SixDError('E109', 'File is not in this project', path); return files[path]; } });
+      if (id !== run) return next.destroy();
+      scene = next;
+      scene.on('click', part => { const root = tree(); (function seek(n) { if (n.attrs.id === part.id) { selected = n.at; panels(); } n.children.forEach(seek); })(root); });
+    } catch (error) { if (id === run) { log(error.message); gutter(error.line); } }
+  }, delay);
+}
+function show() {
+  $('files').replaceChildren(...Object.keys(files).map(n => new Option(n, n, false, n === current)));
+  $('text').value = files[current]; selected = null; refresh();
+}
+function create(ext) {
+  let n = 1; while (files[`new${n}.${ext}`]) n++;
+  current = `new${n}.${ext}`; files[current] = NEW[ext]; show();
+}
+function download(name, text) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+for (const tag of 'box sphere cylinder cone torus plane circle capsule ring pyramid prism tube gear extrude lathe mesh group'.split(' ')) $('add').append(new Option(tag));
+$('add').onchange = e => { try { if (e.target.value) change(Edit.add(files[current], e.target.value)); } catch (x) { log(x.message); } e.target.value = ''; };
+for (const [button, fn] of [['duplicate', Edit.duplicate], ['delete', Edit.remove]]) $(button).onclick = () => {
+  const root = tree(), node = find(root, selected);
+  if (!node || node === root) return log('Select an element in the hierarchy first.');
+  selected = null; change(fn(files[current], node));
+};
+$('text').oninput = e => change(e.target.value, true);
+$('text').onscroll = e => { $('gutter').scrollTop = e.target.scrollTop; };
+$('text').onkeydown = e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? step('redo', 'undo') : step('undo', 'redo'); }
+};
+$('undo').onclick = () => step('undo', 'redo'); $('redo').onclick = () => step('redo', 'undo');
+$('play').onclick = () => scene?.play(); $('pause').onclick = () => scene?.pause(); $('reset').onclick = () => scene?.reset();
+$('files').onchange = e => { current = e.target.value; show(); };
+$('newScene').onclick = () => create('6ds'); $('newModel').onclick = () => create('6dm');
+$('export').onclick = () => download(current, files[current]);
+$('backup').onclick = () => download('6d-project.json', JSON.stringify({ files, current }));
+$('open').onchange = async e => {
+  for (const file of e.target.files) {
+    const text = await file.text();
+    if (file.name.endsWith('.json')) {
+      try { const p = JSON.parse(text); if (typeof p.files?.[p.current] !== 'string' || !Object.values(p.files).every(v => typeof v === 'string')) throw 0; files = { ...files, ...p.files }; current = p.current; }
+      catch { log('That is not a 6D project backup.'); }
+    } else {
+      let name = file.name, n = 1; while (Object.hasOwn(files, name) && files[name] !== text) name = file.name.replace(/(\.\w+)$/, `-${n++}$1`);
+      files[name] = text; current = name;
+    }
+  }
+  e.target.value = ''; show();
+};
+openDb().then(show);
+</script>
+</html>

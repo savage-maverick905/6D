@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>6D spot lights and shadows</title>
+<style>body{background:#1E1E1E;margin:0}#view{height:100vh}</style>
+<div id="view"></div>
+<textarea hidden id="source">
+<scene>
+  <camera position="6 6 8" fov="40"/>
+  <light type="ambient" intensity="0.3"/>
+  <light type="directional" intensity="0.6" direction="-1 -2 -0.5" shadow="true"/>
+  <light type="spot" position="-3 4 3" direction="3 -4 -3" angle="25" color="#ffb060" intensity="0.8"/>
+  <box size="10 0.2 10" position="0 -0.1 0" color="#bbbbbb"/>
+  <box position="-1.5 0.75 0" size="1 1.5 1" color="#ED6627"/>
+  <torus position="1.2 1.4 0" rotation="50 0 20" radius="0.9" tube="0.25" color="#00ADEF"/>
+  <sphere position="0.5 0.5 2" radius="0.5" material="gold"/>
+</scene>
+</textarea>
+<script src="../6d-engine.js"></script>
+<script>SixD.load({ container: '#view', code: document.getElementById('source').value.trim() });</script>
+</html>

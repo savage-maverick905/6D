@@ -124,7 +124,7 @@ function download(name, text) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-for (const tag of 'box sphere cylinder cone torus plane circle capsule ring pyramid prism tube gear extrude lathe mesh group'.split(' ')) $('add').append(new Option(tag));
+for (const tag of 'box sphere cylinder cone torus plane circle capsule ring pyramid prism tube gear extrude lathe loft surface mesh group'.split(' ')) $('add').append(new Option(tag));
 $('add').onchange = e => { try { if (e.target.value) change(Edit.add(files[current], e.target.value)); } catch (x) { log(x.message); } e.target.value = ''; };
 for (const [button, fn] of [['duplicate', Edit.duplicate], ['delete', Edit.remove]]) $(button).onclick = () => {
   const root = tree(), node = find(root, selected);

@@ -1,4 +1,4 @@
-/* 6D Engine 1.0.0-alpha.11. MIT License. No dependencies. */
+/* 6D Engine 1.0.0-alpha.16. MIT License. No dependencies. */
 (function (root) {
 'use strict';
 const TAU = Math.PI * 2, RAD = Math.PI / 180;
@@ -6,11 +6,13 @@ const MATERIALS = { plastic:['#cccccc',0,.4], steel:['#8d949c',.9,.35], aluminiu
 
 /* Attribute types: s string, n number, p positive, i integer 3..256, v vec3, c color, b boolean */
 const attrs = spec => Object.fromEntries(spec.split(' ').map(a => a.split(':')));
-const NODE = 'id:s position:v rotation:v scale:v visible:b label:s description:s explode:v';
+const NODE = 'id:s position:v rotation:v scale:v visible:b label:s description:s explode:v draggable:b';
 const MESH = NODE + ' color:c material:s opacity:n wireframe:b segments:i ';
-const GEOMETRY = { extrude:'points:l height:p', lathe:'points:l', mesh:'vertices:l faces:l', box:'width:p height:p depth:p size:v', sphere:'radius:p', cylinder:'radius:p height:p', cone:'radius:p height:p', torus:'radius:p tube:p', plane:'width:p depth:p', circle:'radius:p', capsule:'radius:p height:p', ring:'radius:p inner:p', pyramid:'radius:p height:p', prism:'radius:p height:p sides:i', tube:'radius:p inner:p height:p', gear:'teeth:i radius:p thickness:p hole-radius:p tooth-depth:p' };
-const SCHEMA = { scene:attrs('name:s version:s background:c id:s class:s style:s'), model:attrs('name:s version:s'), group:attrs(NODE), camera:attrs('position:v target:s fov:p projection:s'), light:attrs('type:s intensity:n color:c position:v direction:v'), material:attrs('id:s color:c metallic:n roughness:n opacity:n emissive:n'), script:{} };
-Object.assign(SCHEMA, { import:attrs('src:s as:s'), instance:attrs(NODE + ' model:s'), physics:attrs('gravity:n ground:n'), body:attrs('target:s mass:p velocity:v bounce:n friction:n fixed:b collider:s'), spring:attrs('a:s b:s stiffness:n damping:n length:n'), repeat:attrs('count:n offset:v rotate:v'), part:attrs(NODE), parameter:attrs('id:s label:s type:s min:n max:n value:n step:n unit:s'), animation:attrs('id:s target:s property:s from:n to:n keys:s duration:s loop:b easing:s autoplay:b') });
+const GEOMETRY = { loft:'sections:l points:l ring:i steps:n', surface:'x:s y:s z:s u:l v:l usteps:i vsteps:i', extrude:'points:l holes:s height:p', lathe:'points:l', mesh:'vertices:l faces:l', box:'width:p height:p depth:p size:v', sphere:'radius:p', cylinder:'radius:p height:p', cone:'radius:p height:p', torus:'radius:p tube:p', plane:'width:p depth:p', circle:'radius:p', capsule:'radius:p height:p', ring:'radius:p inner:p', pyramid:'radius:p height:p', prism:'radius:p height:p sides:i', tube:'radius:p inner:p height:p', gear:'teeth:i radius:p thickness:p hole-radius:p tooth-depth:p' };
+const SCHEMA = { scene:attrs('name:s version:s background:c id:s class:s style:s grid:b axes:b selectable:b quality:s'), model:attrs('name:s version:s'), group:attrs(NODE), camera:attrs('position:v target:s fov:p projection:s'), light:attrs('type:s intensity:n color:c position:v direction:v angle:p softness:n shadow:b'), material:attrs('id:s color:c metallic:n roughness:n opacity:n emissive:n'), script:{} };
+Object.assign(SCHEMA, { import:attrs('src:s as:s'), instance:attrs(NODE + ' model:s'), physics:attrs('gravity:n ground:n'), body:attrs('target:s mass:p velocity:v bounce:n friction:n fixed:b collider:s'), spring:attrs('a:s b:s stiffness:n damping:n length:n'), repeat:attrs('count:n offset:v rotate:v'), part:attrs(NODE), parameter:attrs('id:s label:s type:s min:n max:n value:n step:n unit:s'), animation:attrs('id:s target:s property:s from:n to:n keys:s duration:s loop:b easing:s autoplay:b delay:s') });
+const BOOLEANS = ['union','subtract','intersect'];
+for (const k of BOOLEANS) SCHEMA[k] = attrs(NODE + ' color:c material:s opacity:n wireframe:b');
 for (const k in GEOMETRY) SCHEMA[k] = attrs(MESH + GEOMETRY[k]);
 
 class SixDError extends Error {
@@ -146,11 +148,15 @@ function geometry(type, a) {
   const arc = (from, to, rad, y, n, x = 0) => Array.from({length:n+1}, (_, k) => { const t = from + (to-from)*k/n; return [x + rad*Math.cos(t), y + rad*Math.sin(t)]; });
   const hollow = (ri, ht) => { if (ri >= r) throw new SixDError('E104', `${type}: inner must be smaller than radius`, 'scene'); return lathe([[ri,-ht/2],[r,-ht/2],[r,ht/2],[ri,ht/2],[ri,-ht/2]], seg); };
   switch (type) {
+    case 'loft': return loft(a, seg);
+    case 'surface': return surface(a);
     case 'extrude': {
       const p = a.points ?? [[-1,-1],[1,-1],[0,1]];
       if (p.length < 3 || p.length > 500 || p.some(q => q.length !== 2)) bad('extrude: give 3 to 500 points as "x z, x z, ..."');
-      const at = y => i => [p[i][0], y, p[i][1]];
-      return polygon([...triangulate(p).flatMap(t => [t.map(at(h/2)), t.map(at(-h/2))]), ...p.map((_, i) => { const j = (i+1) % p.length; return [at(-h/2)(i), at(-h/2)(j), at(h/2)(j), at(h/2)(i)]; })]);
+      if (a.holes !== undefined) return holed(p, a.holes, h);
+      const q = p.reduce((t, c, i) => { const d = p[(i+1) % p.length]; return t + c[0]*d[1] - d[0]*c[1]; }, 0) > 0 ? p : [...p].reverse();
+      const at = y => i => [q[i][0], y, q[i][1]];
+      return polygon([...triangulate(q).flatMap(t => [[...t].reverse().map(at(h/2)), t.map(at(-h/2))]), ...q.map((_, i) => { const j = (i+1) % q.length; return [at(h/2)(i), at(h/2)(j), at(-h/2)(j), at(-h/2)(i)]; })]);
     }
     case 'lathe': {
       const p = a.points ?? [[0,-1],[1,-1],[.5,0],[.8,1]];
@@ -189,6 +195,229 @@ function geometry(type, a) {
   }
 }
 
+/* Loft: skins a surface through a series of closed rings, with a flat cap at each end. */
+function loft(a, seg) {
+  const steps = a.steps ?? 6;
+  if (!(Number.isInteger(steps) && steps >= 1 && steps <= 32)) bad('loft: steps must be a whole number from 1 to 32');
+  let rings;
+  if (a.points) {
+    const p = a.points, n = a.ring;
+    if (!n || p.some(q => q.length !== 3) || p.length % n || p.length / n < 2) bad('loft: points need "x y z, ..." in 2 or more rings of "ring" points each');
+    rings = Array.from({length:p.length/n}, (_, i) => p.slice(i*n, i*n+n));
+  } else {
+    const list = a.sections ?? [[-2,.6,-.3,.2],[-1,1.4,-.5,.5],[1,1.4,-.5,.5],[2,.6,-.3,.2]];
+    if (list.length < 2 || list.some(q => q.length < 4 || q.length > 5 || !(q[1] > 0) || !(q[3] > q[2]) || (q.length === 5 && !(q[4] >= 2 && q[4] <= 20))))
+      bad('loft: give 2 or more sections as "x width bottom top [roundness 2 to 20], ..." with width above 0 and top above bottom');
+    const sq = (v, e) => Math.sign(v) * Math.abs(v) ** (2/e);
+    rings = list.map(([x, w, lo, hi, e = 2.5]) => Array.from({length:seg}, (_, k) => {
+      const t = k/seg*TAU;
+      return [x, (lo+hi)/2 + (hi-lo)/2*sq(Math.sin(t), e), w/2*sq(Math.cos(t), e)];
+    }));
+  }
+  const n = rings[0].length, last = rings.length-1;
+  if ((last*steps+1)*n > 20000) throw new SixDError('E110', 'loft: too detailed. Lower steps or segments.', 'scene');
+  /* Catmull-Rom between rings, so the surface passes through every section. */
+  const spline = (p0, p1, p2, p3, t) => p1.map((v, k) => .5*(2*v + (p2[k]-p0[k])*t + (2*p0[k]-5*v+4*p2[k]-p3[k])*t*t + (3*v-p0[k]-3*p2[k]+p3[k])*t*t*t));
+  const grid = [];
+  for (let i = 0; i < last; i++) for (let s = 0; s < steps; s++)
+    grid.push(rings[i].map((_, j) => spline(rings[Math.max(i-1, 0)][j], rings[i][j], rings[i+1][j], rings[Math.min(i+2, last)][j], s/steps)));
+  grid.push(rings[last]);
+  const diff = (p, q) => p.map((v, k) => v-q[k]), end = grid.length-1;
+  const normals = grid.map((r, i) => r.map((_, j) => norm(cross(diff(grid[Math.min(i+1, end)][j], grid[Math.max(i-1, 0)][j]), diff(r[(j+1)%n], r[(j+n-1)%n])))));
+  const pos = [], nor = [];
+  const tri = (p, q) => { for (const v of p) pos.push(...v); for (const v of q) nor.push(...v); };
+  for (let i = 0; i < end; i++) for (let j = 0; j < n; j++) {
+    const k = (j+1)%n;
+    for (const c of [[[i,j],[i+1,j],[i+1,k]], [[i,j],[i+1,k],[i,k]]]) tri(c.map(([u,v]) => grid[u][v]), c.map(([u,v]) => normals[u][v]));
+  }
+  const centre = r => r[0].map((_, k) => r.reduce((t, p) => t+p[k], 0)/r.length);
+  for (const [r, back] of [[grid[0], true], [grid[end], false]]) {
+    const c = centre(r);
+    for (let j = 0; j < n; j++) {
+      const p = back ? [c, r[j], r[(j+1)%n]] : [c, r[(j+1)%n], r[j]];
+      const f = norm(cross(diff(p[1], p[0]), diff(p[2], p[0])));
+      tri(p, [f, f, f]);
+    }
+  }
+  /* Point normals outward whichever way the rings were wound. */
+  let volume = 0;
+  for (let i = 0; i < pos.length; i += 9) { const c = cross(pos.slice(i+3, i+6), pos.slice(i+6, i+9)); volume += pos[i]*c[0] + pos[i+1]*c[1] + pos[i+2]*c[2]; }
+  if (volume < 0) for (let i = 0; i < nor.length; i++) nor[i] = -nor[i];
+  return { pos, nor };
+}
+
+/* Extrusion with holes. Caps are cut into vertical slabs at every vertex, so no hole bridging is needed. */
+function holed(outer, text, height) {
+  const holes = text.split(';').map(t => convert('l', t));
+  if (holes.length > 50 || holes.some(l => !l || l.length < 3 || l.some(q => q.length !== 2)) || holes.reduce((t, l) => t + l.length, outer.length) > 600)
+    bad('extrude: holes are "x z, x z, x z; x z, ..." with 3 or more points each (up to 50 holes, 600 points in total)');
+  const loops = [outer, ...holes];
+  const edges = loops.flatMap((l, n) => l.map((a, i) => ({ a, b:l[(i+1) % l.length], n, i })));
+  const side = (a, b, c) => Math.sign((b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0]));
+  const on = (a, b, c) => !side(a, b, c) && [0,1].every(k => c[k] >= Math.min(a[k], b[k]) && c[k] <= Math.max(a[k], b[k]));
+  const meet = (e, f) => (side(e.a,e.b,f.a)*side(e.a,e.b,f.b) < 0 && side(f.a,f.b,e.a)*side(f.a,f.b,e.b) < 0) || on(e.a,e.b,f.a) || on(e.a,e.b,f.b) || on(f.a,f.b,e.a) || on(f.a,f.b,e.b);
+  for (const [k, e] of edges.entries()) for (const f of edges.slice(k+1)) {
+    const size = loops[e.n].length, neighbours = e.n === f.n && ((e.i+1) % size === f.i || (f.i+1) % size === e.i);
+    if (!neighbours && meet(e, f)) bad('extrude: outlines must not cross or touch');
+  }
+  const inside = (q, l) => l.reduce((t, a, i) => { const b = l[(i+1) % l.length]; return (a[1] > q[1]) !== (b[1] > q[1]) && q[0] < a[0] + (q[1]-a[1])/(b[1]-a[1])*(b[0]-a[0]) ? !t : t; }, false);
+  if (holes.some((l, i) => !inside(l[0], outer) || holes.some((m, j) => i !== j && inside(l[0], m)))) bad('extrude: each hole must be inside the outline and outside other holes');
+  const pos = [], nor = [];
+  const tri = (a, b, c, n) => { pos.push(...a, ...b, ...c); nor.push(...n, ...n, ...n); };
+  const xs = [...new Set(loops.flat().map(q => q[0]))].sort((a, b) => a-b);
+  for (let s = 0; s+1 < xs.length; s++) {
+    const x0 = xs[s], x1 = xs[s+1], mid = (x0+x1)/2;
+    const zAt = (e, x) => e.a[1] + (x-e.a[0])/(e.b[0]-e.a[0])*(e.b[1]-e.a[1]);
+    const cut = edges.filter(e => (e.a[0] < mid) !== (e.b[0] < mid)).sort((e, f) => zAt(e, mid) - zAt(f, mid));
+    for (let k = 0; k+1 < cut.length; k += 2) for (const y of [height, -height]) {
+      const q = [[x0, y, zAt(cut[k], x0)], [x0, y, zAt(cut[k+1], x0)], [x1, y, zAt(cut[k+1], x1)], [x1, y, zAt(cut[k], x1)]];
+      const n = [0, Math.sign(y), 0];
+      tri(q[0], q[1], q[2], n); tri(q[0], q[2], q[3], n);
+    }
+  }
+  loops.forEach((l, n) => {
+    const area = l.reduce((t, a, i) => { const b = l[(i+1) % l.length]; return t + a[0]*b[1] - b[0]*a[1]; }, 0);
+    const ring = (area > 0) === (n === 0) ? l : [...l].reverse();
+    ring.forEach((a, i) => {
+      const b = ring[(i+1) % ring.length], dx = b[0]-a[0], dz = b[1]-a[1], len = Math.hypot(dx, dz), out = [dz/len, 0, -dx/len];
+      tri([a[0],-height,a[1]], [b[0],-height,b[1]], [b[0],height,b[1]], out);
+      tri([a[0],-height,a[1]], [b[0],height,b[1]], [a[0],height,a[1]], out);
+    });
+  });
+  return { pos, nor };
+}
+
+/* Safe maths expressions in u and v. Parsed into closures, never eval. Angles are in degrees. */
+function formula(text) {
+  const toks = text.match(/\d+(\.\d+)?|[A-Za-z]+|\S/g) ?? []; let p = 0, depth = 0;
+  const FN = { sin:d => Math.sin(d*RAD), cos:d => Math.cos(d*RAD), tan:d => Math.tan(d*RAD), sqrt:Math.sqrt, abs:Math.abs, min:Math.min, max:Math.max, pow:Math.pow, exp:Math.exp, floor:Math.floor };
+  const fail = () => bad(`surface: cannot read the formula "${text.slice(0, 80)}"`);
+  const eat = t => toks[p] === t && !!++p, need = t => eat(t) || fail();
+  const sum = () => { let f = product(); for (;;) { const a = f; if (eat('+')) { const b = product(); f = (u, v) => a(u,v) + b(u,v); } else if (eat('-')) { const b = product(); f = (u, v) => a(u,v) - b(u,v); } else return f; } };
+  const product = () => { let f = unary(); for (;;) { const a = f; if (eat('*')) { const b = unary(); f = (u, v) => a(u,v) * b(u,v); } else if (eat('/')) { const b = unary(); f = (u, v) => a(u,v) / b(u,v); } else return f; } };
+  const unary = () => { if (++depth > 100) fail(); const neg = eat('-'), f = neg ? unary() : atom(); depth--; return neg ? (u, v) => -f(u,v) : f; };
+  const atom = () => {
+    const t = toks[p++];
+    if (/^\d/.test(t ?? '')) { const n = Number(t); return () => n; }
+    if (t === '(') { const f = sum(); need(')'); return f; }
+    if (t === 'u') return u => u;
+    if (t === 'v') return (u, v) => v;
+    if (t === 'pi') return () => Math.PI;
+    if (!Object.hasOwn(FN, t ?? '')) fail();
+    need('('); const args = [sum()]; while (eat(',')) args.push(sum()); need(')');
+    if (args.length !== FN[t].length && !(t === 'min' || t === 'max')) fail();
+    return (u, v) => FN[t](...args.map(a => a(u,v)));
+  };
+  if (text.length > 500) fail();
+  const f = sum(); if (p < toks.length) fail();
+  return f;
+}
+function surface(a) {
+  const range = r => { if (r && (r.length !== 1 || r[0].length !== 2)) bad('surface: u and v are "from to"'); return r ? r[0] : [-1, 1]; };
+  const [u0, u1] = range(a.u), [v0, v1] = range(a.v), nu = a.usteps ?? 32, nv = a.vsteps ?? 32;
+  const fs = [a.x ?? 'u', a.y ?? '0', a.z ?? 'v'].map(formula);
+  const at = (u, v) => fs.map(f => { const n = f(u, v); if (!Number.isFinite(n)) bad('surface: a formula gave a value that is not a finite number'); return n; });
+  const du = (u1-u0)/nu, dv = (v1-v0)/nv;
+  const point = (i, j) => { const u = u0+du*i, v = v0+dv*j, e = 1e-4;
+    const diff = (p, q) => p.map((c, k) => c-q[k]);
+    /* Sample slightly inside the range for normals, so poles do not collapse to zero. */
+    const cu = Math.min(Math.max(u, u0 + du*.01), u1 - du*.01), cv = Math.min(Math.max(v, v0 + dv*.01), v1 - dv*.01);
+    return [at(u, v), norm(cross(diff(at(cu, cv+e), at(cu, cv-e)), diff(at(cu+e, cv), at(cu-e, cv))))]; };
+  const grid = Array.from({length:nu+1}, (_, i) => Array.from({length:nv+1}, (_, j) => point(i, j)));
+  const pos = [], nor = [];
+  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++)
+    for (const [s, t] of [[i,j],[i+1,j],[i+1,j+1],[i,j],[i+1,j+1],[i,j+1]]) { pos.push(...grid[s][t][0]); nor.push(...grid[s][t][1]); }
+  return { pos, nor };
+}
+
+/* Booleans (CSG) with BSP trees. A polygon is a list of [x,y,z,nx,ny,nz] vertices. Loops use explicit stacks. */
+const EPS = 1e-5;
+function plane(v) {
+  const [a, b, c] = v, n = cross([0,1,2].map(k => b[k]-a[k]), [0,1,2].map(k => c[k]-a[k])), l = Math.hypot(...n);
+  return l < 1e-10 ? null : { n:n.map(x => x/l), w:(n[0]*a[0] + n[1]*a[1] + n[2]*a[2])/l };
+}
+function split(pl, poly, cf, cb, front, back) {
+  const d = poly.v.map(p => pl.n[0]*p[0] + pl.n[1]*p[1] + pl.n[2]*p[2] - pl.w), type = d.reduce((t, x) => t | (x > EPS ? 1 : x < -EPS ? 2 : 0), 0);
+  if (!type) (pl.n[0]*poly.pl.n[0] + pl.n[1]*poly.pl.n[1] + pl.n[2]*poly.pl.n[2] > 0 ? cf : cb).push(poly);
+  else if (type === 1) front.push(poly);
+  else if (type === 2) back.push(poly);
+  else {
+    const f = [], b = [];
+    poly.v.forEach((p, i) => {
+      const j = (i+1) % poly.v.length, q = poly.v[j];
+      if (d[i] >= -EPS) f.push(p);
+      if (d[i] <= EPS) b.push(p);
+      if ((d[i] > EPS && d[j] < -EPS) || (d[i] < -EPS && d[j] > EPS)) { const t = d[i]/(d[i]-d[j]), m = p.map((x, k) => x + (q[k]-x)*t); f.push(m); b.push(m); }
+    });
+    if (f.length > 2) front.push({ v:f, pl:poly.pl });
+    if (b.length > 2) back.push({ v:b, pl:poly.pl });
+  }
+}
+function bsp(list, tree = { polys:[] }) {
+  const todo = [[tree, list]]; let work = 0;
+  while (todo.length) {
+    const [node, polys] = todo.pop();
+    if (!polys.length) continue;
+    if ((work += polys.length) > 3e6) throw new SixDError('E110', 'Boolean is too detailed. Lower segments or steps.', 'scene');
+    node.pl ??= polys[polys.length >> 1].pl;
+    const f = [], b = [];
+    for (const p of polys) split(node.pl, p, node.polys, node.polys, f, b);
+    if (f.length) todo.push([node.front ??= { polys:[] }, f]);
+    if (b.length) todo.push([node.back ??= { polys:[] }, b]);
+  }
+  return tree;
+}
+const walkTree = (tree, fn) => { const todo = [tree]; while (todo.length) { const n = todo.pop(); fn(n); if (n.front) todo.push(n.front); if (n.back) todo.push(n.back); } };
+const allPolys = tree => { const out = []; walkTree(tree, n => { for (const p of n.polys) out.push(p); }); return out; };
+const flip = p => ({ v:[...p.v].reverse().map(q => [q[0], q[1], q[2], -q[3], -q[4], -q[5]]), pl:{ n:p.pl.n.map(x => -x), w:-p.pl.w } });
+const invert = tree => walkTree(tree, n => { n.polys = n.polys.map(flip); if (n.pl) n.pl = { n:n.pl.n.map(x => -x), w:-n.pl.w }; [n.front, n.back] = [n.back, n.front]; });
+function clip(tree, list) {
+  const out = [], todo = [[tree, list]];
+  while (todo.length) {
+    const [node, polys] = todo.pop();
+    if (!node.pl) { for (const p of polys) out.push(p); continue; }
+    const f = [], b = [];
+    for (const p of polys) split(node.pl, p, f, b, f, b);
+    if (node.front) todo.push([node.front, f]); else for (const p of f) out.push(p);
+    if (node.back) todo.push([node.back, b]);
+  }
+  return out;
+}
+const clipTo = (a, b) => walkTree(a, n => { n.polys = clip(b, n.polys); });
+function csg(op, x, y) {
+  const a = bsp(x), b = bsp(y);
+  if (op === 'union') { clipTo(a, b); clipTo(b, a); invert(b); clipTo(b, a); invert(b); bsp(allPolys(b), a); }
+  else if (op === 'subtract') { invert(a); clipTo(a, b); clipTo(b, a); invert(b); clipTo(b, a); invert(b); bsp(allPolys(b), a); invert(a); }
+  else { invert(a); clipTo(b, a); invert(b); clipTo(a, b); clipTo(b, a); bsp(allPolys(b), a); invert(a); }
+  return allPolys(a);
+}
+/* Turns a mesh into outward-wound polygons in the space of the boolean element. */
+function solid(mesh, top) {
+  const n = mesh.node;
+  if (['plane','circle','ring','surface'].includes(n.type)) bad(`booleans need closed solids, not <${n.type}>`);
+  let m = transform();
+  for (let x = n; x && x !== top; x = x.parent) m = mul(transform(x.pos, x.rot, x.scl), m);
+  const c = [m.slice(0,3), m.slice(4,7), m.slice(8,11)], nm = [cross(c[1],c[2]), cross(c[2],c[0]), cross(c[0],c[1])];
+  const sign = Math.sign(c[0][0]*nm[0][0] + c[0][1]*nm[0][1] + c[0][2]*nm[0][2]) || 1, { pos, nor } = mesh.data, out = [];
+  let volume = 0;
+  for (let i = 0; i < pos.length; i += 9) {
+    const v = [0,3,6].map(o => { const k = i+o; return [...[0,1,2].map(r => m[r]*pos[k] + m[4+r]*pos[k+1] + m[8+r]*pos[k+2] + m[12+r]), ...norm([0,1,2].map(r => sign*(nm[0][r]*nor[k] + nm[1][r]*nor[k+1] + nm[2][r]*nor[k+2])))]; });
+    let pl = plane(v);
+    if (!pl) continue;
+    if (pl.n.reduce((t, x, r) => t + x*(v[0][3+r] + v[1][3+r] + v[2][3+r]), 0) < 0) { v.reverse(); pl = plane(v); }
+    out.push({ v, pl }); volume += pl.w * Math.hypot(...cross([0,1,2].map(r => v[1][r]-v[0][r]), [0,1,2].map(r => v[2][r]-v[0][r])));
+  }
+  return volume < 0 ? out.map(flip) : out;
+}
+function combine(op, operands, top) {
+  let size = 0;
+  const solids = operands.map(list => list.map(m => solid(m, top)).reduce((a, b) => { size += b.length; if (size > 8000) throw new SixDError('E110', 'Boolean is too detailed. Lower segments or steps.', 'scene'); return a.length ? csg('union', a, b) : b; }, []));
+  const pos = [], nor = [];
+  for (const p of solids.reduce((a, b) => csg(op, a, b)))
+    for (let i = 1; i+1 < p.v.length; i++) for (const q of [p.v[0], p.v[i], p.v[i+1]]) { pos.push(q[0], q[1], q[2]); nor.push(q[3], q[4], q[5]); }
+  return { pos, nor };
+}
+
 /* Column-major matrices. Local transform is T * Rz * Ry * Rx * S. */
 function mul(a, b) { const o = []; for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3]; return o; }
 function transform(p = [0,0,0], rot = [0,0,0], s = [1,1,1]) {
@@ -225,10 +454,20 @@ function build(tree, file = 'inline') {
     else if (n.tag === 'animation') anims.push(a);
     else if (n.tag === 'parameter') params.push({ id:a.id, label:a.label ?? a.id, min:a.min ?? 0, max:a.max ?? 100, value:a.value ?? a.min ?? 0, step:a.step ?? 1, unit:a.unit ?? '' });
     else if (n.tag === 'material') mats[a.id] = [a.color ?? '#cccccc', a.metallic ?? 0, a.roughness ?? .5, a.opacity ?? 1, a.emissive ?? 0];
-    else if (n.tag === 'group' || n.tag === 'part' || GEOMETRY[n.tag]) {
+    else if (n.tag === 'group' || n.tag === 'part' || GEOMETRY[n.tag] || BOOLEANS.includes(n.tag)) {
       node = { type:n.tag, id:a.id, parent, attrs:a, pos:[...a.position ?? [0,0,0]], rot:[...a.rotation ?? [0,0,0]], scl:[...a.scale ?? [1,1,1]], visible:a.visible !== false, color:a.color, mat:a.material, hl:false, part:n.tag === 'part', ex:0 };
       if (a.id || n.tag === 'part') nodes.set(a.id ?? Symbol(), node);
       if (GEOMETRY[n.tag]) meshes.push({ node, data:geometry(n.tag, a), wire:!!a.wireframe, opacity:a.opacity });
+    }
+    if (BOOLEANS.includes(n.tag)) {
+      const operands = n.children.map(c => { const s = meshes.length; walk(c, node, suffix); return meshes.splice(s); }).filter(l => l.length);
+      if (!operands.length) throw new SixDError('E104', `${n.tag}: put at least one solid shape inside`, file);
+      const first = operands[0][0].node;
+      node.color ??= node.mat ? undefined : first.color; node.mat ??= first.mat;
+      meshes.push({ node, data:combine(n.tag, operands, node), wire:!!a.wireframe, opacity:a.opacity });
+      /* The shapes inside are used up, so their ids no longer exist. */
+      for (const [key, v] of nodes) if (v !== node && within(v, x => x === node)) nodes.delete(key);
+      return;
     }
     n.children.forEach(c => walk(c, node, suffix));
   })(tree, null);
@@ -238,7 +477,7 @@ function build(tree, file = 'inline') {
     target = nodes.has(camera.target) ? worldOf(nodes.get(camera.target)).slice(12, 15) : convert('v', camera.target);
     if (!target) throw new SixDError('E107', `Camera target not found: ${camera.target}`, file);
   }
-  return { meshes, lights, camera, target, mats, nodes, anims, scripts, params, bodies, springs, physics, file, background:tree.attrs.background ?? '#1E1E1E' };
+  return { meshes, lights, camera, target, mats, nodes, anims, scripts, params, bodies, springs, physics, file, settings:tree.attrs, background:tree.attrs.background ?? '#1E1E1E' };
 }
 const worldOf = n => n ? mul(worldOf(n.parent), transform(n.pos.map((v, i) => v + n.ex*(n.attrs.explode?.[i] ?? 0)), n.rot, n.scl)) : transform();
 const within = (n, test) => !!n && (test(n) || within(n.parent, test));
@@ -467,7 +706,9 @@ function createRuntime(scene) {
     const ease = EASE[a.easing ?? 'linear'];
     if (!node) throw new SixDError('E107', `Animation target not found: ${a.target}`, scene.file);
     if (!field || i === undefined || !(duration > 0) || !ease || keys.some(k => k.length !== 2 || !k.every(Number.isFinite))) throw new SixDError('E104', `Invalid animation on ${a.target}`, scene.file);
-    let t = 0, speed = 1, dir = 1, playing = a.autoplay !== false;
+    const delay = parseFloat(a.delay ?? '0');
+    if (!(delay >= 0)) throw new SixDError('E104', `Invalid animation delay on ${a.target}`, scene.file);
+    let t = 0, speed = 1, dir = 1, playing = a.autoplay !== false, wait = delay;
     const apply = () => {
       const u = ease(t/duration); let k = 1; while (k < keys.length-1 && u > keys[k][0]) k++;
       const [u0, v0] = keys[k-1], [u1, v1] = keys[k];
@@ -475,9 +716,10 @@ function createRuntime(scene) {
     };
     const self = { anim:true, id:a.id,
       play:() => { playing = true; if (!a.loop && (dir > 0 ? t >= duration : t <= 0)) t = dir > 0 ? 0 : duration; }, pause:() => { playing = false; },
-      reset:() => { t = 0; dir = 1; apply(); }, reverse:() => { dir = -dir; playing = true; }, setSpeed:v => { speed = Math.max(0, nums([v])[0]); },
+      reset:() => { t = 0; dir = 1; wait = delay; apply(); }, reverse:() => { dir = -dir; playing = true; }, setSpeed:v => { speed = Math.max(0, nums([v])[0]); },
       step(dt) {
         if (!playing) return false;
+        if (wait > 0) { const used = Math.min(wait, dt); wait -= used; dt -= used; if (!dt) return true; }
         t += dt*speed*dir;
         if (a.loop) t = ((t % duration) + duration) % duration;
         else if (t >= duration || t <= 0) { t = Math.max(0, Math.min(duration, t)); playing = false; apply(); emit('animationEnd', self); return false; }
@@ -511,6 +753,7 @@ function createRuntime(scene) {
     fire(event, node) {
       let part = node; while (part && !part.part) part = part.parent;
       if (part && event === 'click') (listeners.partSelected ?? []).forEach(f => f({ id:part.id, label:part.attrs.label, description:part.attrs.description }));
+      if (node && event.startsWith('drag')) (listeners[event] ?? []).forEach(f => f({ id:node.id, label:node.attrs.label }));
       if (node && event === 'click') (listeners.click ?? []).forEach(f => f({ id:node.id, label:node.attrs.label, description:node.attrs.description })); scripts.forEach(s => s.fire(event, node)); },
     has:event => scripts.some(s => s.has(event)),
     on(name, fn) { (listeners[name] ??= []).push(fn); }, emit,
@@ -518,11 +761,80 @@ function createRuntime(scene) {
   };
 }
 
+/* Light data for the shader: 2 directional, 2 point, 2 spot. One light (directional or spot) may cast shadows. */
+function packLights(list) {
+  const u = { amb:[0,0,0], dl:[0,1,0,0,1,0], dc:Array(6).fill(0), pp:Array(6).fill(0), pc:Array(6).fill(0), sp:Array(6).fill(0), sd:[0,-1,0,0,-1,0], sc:Array(6).fill(0), sa:[1,1,1,1], shadow:null };
+  let nd = 0, np = 0, ns = 0;
+  const err = msg => { throw new SixDError('E108', msg, 'scene'); };
+  for (const l of list) {
+    const c = rgb(l.color ?? '#ffffff').map(v => v*(l.intensity ?? 1));
+    const dir = norm(l.direction ?? (l.type === 'spot' ? [0,-1,0] : [-1,-2,-1]));
+    let slot = -1, spot;
+    if (l.type === 'ambient') c.forEach((v, k) => u.amb[k] += v);
+    else if (l.type === 'directional' && nd < 2) { slot = nd; u.dl.splice(nd*3, 3, ...dir.map(v => -v)); u.dc.splice(nd++*3, 3, ...c); }
+    else if (l.type === 'point' && np < 2) { u.pp.splice(np*3, 3, ...(l.position ?? [0,3,0])); u.pc.splice(np++*3, 3, ...c); }
+    else if (l.type === 'spot' && ns < 2) {
+      const angle = l.angle ?? 30, soft = l.softness ?? .2, position = l.position ?? [0,5,0];
+      if (angle > 80 || !(soft >= 0 && soft <= 1)) err('A spot light needs angle up to 80 and softness from 0 to 1');
+      u.sp.splice(ns*3, 3, ...position); u.sd.splice(ns*3, 3, ...dir); u.sc.splice(ns*3, 3, ...c);
+      const outer = Math.cos(angle*RAD);
+      u.sa.splice(ns*2, 2, outer, Math.max(Math.cos(angle*(1-soft)*RAD), outer + 1e-4));
+      slot = 2 + ns++; spot = { position, angle };
+    } else err(`Unsupported light or too many of one type: ${l.type}`);
+    if (l.shadow && !u.shadow) { if (slot < 0) err('Only directional and spot lights can cast shadows'); u.shadow = { slot, dir, ...spot }; }
+  }
+  return u;
+}
+/* View-projection matrix of the shadow light, fitted around a sphere that holds the casting meshes. */
+function lightMatrix(light, center, radius) {
+  const z = light.dir.map(v => -v), x = norm(cross(Math.abs(z[1]) > .99 ? [0,0,1] : [0,1,0], z)), y = cross(z, x);
+  const eye = light.position ?? center.map((v, k) => v + z[k]*radius*2);
+  const d = a => -(a[0]*eye[0] + a[1]*eye[1] + a[2]*eye[2]);
+  const view = [x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0, d(x),d(y),d(z),1];
+  const far = Math.hypot(...center.map((v, k) => v-eye[k])) + radius, n = light.position ? Math.max(.1, far/500) : radius*.5, f = Math.max(far, n+1);
+  const k = light.position ? 1/Math.tan(light.angle*RAD) : 1/radius;
+  const proj = light.position ? [k,0,0,0, 0,k,0,0, 0,0,(f+n)/(n-f),-1, 0,0,2*f*n/(n-f),0] : [k,0,0,0, 0,k,0,0, 0,0,-2/(f-n),0, 0,0,-(f+n)/(f-n),1];
+  return mul(proj, view);
+}
+const DVS = 'attribute vec3 p;uniform mat4 vp,m;void main(){gl_Position=vp*m*vec4(p,1.);}';
+const DFS = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+void main(){vec4 e=fract(gl_FragCoord.z*vec4(1.,255.,65025.,16581375.));gl_FragColor=e-e.yzww*vec4(1./255.,1./255.,1./255.,0.);}`;
 const VS = 'attribute vec3 p,n;uniform mat4 vp,m;uniform mat3 nm;varying vec3 N,W;void main(){vec4 w=m*vec4(p,1.);W=w.xyz;N=nm*n;gl_Position=vp*w;}';
-const FS = `precision mediump float;varying vec3 N,W;uniform vec3 col,eye,amb,dl[2],dc[2],pp[2],pc[2];uniform float met,rough,alpha,emit;
+const FS = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec3 N,W;uniform vec3 col,eye,amb,dl[2],dc[2],pp[2],pc[2];uniform float met,rough,alpha,emit;
+uniform vec3 sp[2],sd[2],sc[2];uniform vec2 sa[2];uniform mat4 lvp;uniform sampler2D sm;uniform float sk;
+float shadow(){vec4 q=lvp*vec4(W,1.);vec3 c=q.xyz/q.w*.5+.5;if(q.w<=0.||c.x<0.||c.x>1.||c.y<0.||c.y>1.||c.z>1.)return 1.;float s=0.;
+for(int x=-1;x<=1;x++){for(int y=-1;y<=1;y++){float d=dot(texture2D(sm,c.xy+vec2(x,y)/1024.),vec4(1.,1./255.,1./65025.,1./16581375.));s+=c.z-.004>d?0.:1.;}}return s/9.;}
 vec3 lit(vec3 L,vec3 c,vec3 n,vec3 v){float d=max(dot(n,L),0.);float s=pow(max(dot(n,normalize(L+v)),0.),mix(90.,4.,rough));return c*(col*d*(1.-met*.4)+mix(vec3(1.),col,met)*s*(1.-rough));}
 void main(){vec3 v=normalize(eye-W),n=normalize(N);if(dot(n,v)<0.)n=-n;vec3 o=col*amb;
-for(int i=0;i<2;i++){o+=lit(dl[i],dc[i],n,v)+lit(normalize(pp[i]-W),pc[i],n,v);}gl_FragColor=vec4(mix(o,col,emit),alpha);}`;
+float lightShadow=sk<0.?1.:shadow();
+for(int i=0;i<2;i++){float k=float(i);o+=lit(dl[i],dc[i],n,v)*(sk==k?lightShadow:1.)+lit(normalize(pp[i]-W),pc[i],n,v);
+vec3 L=normalize(sp[i]-W);o+=lit(L,sc[i],n,v)*smoothstep(sa[i].x,sa[i].y,dot(-L,sd[i]))*(sk==k+2.?lightShadow:1.);}gl_FragColor=vec4(mix(o,col,emit),alpha);}`;
+/* World-space bounding sphere of an element and everything inside it. */
+function bounds(scene, node) {
+  const lo = [Infinity,Infinity,Infinity], hi = [-Infinity,-Infinity,-Infinity];
+  for (const m of scene.meshes) {
+    if (!within(m.node, x => x === node)) continue;
+    const w = worldOf(m.node), p = m.data.pos;
+    for (let i = 0; i < p.length; i += 3) for (let k = 0; k < 3; k++) { const v = w[k]*p[i] + w[4+k]*p[i+1] + w[8+k]*p[i+2] + w[12+k]; lo[k] = Math.min(lo[k], v); hi[k] = Math.max(hi[k], v); }
+  }
+  return lo[0] > hi[0] ? null : { center:lo.map((v, k) => (v+hi[k])/2), radius:Math.hypot(...lo.map((v, k) => hi[k]-v))/2 };
+}
+/* Converts a world-space movement into the space of a parent with world matrix m. */
+function toLocal(m, d) {
+  const a = m.slice(0,3), b = m.slice(4,7), c = m.slice(8,11), dot = (p, q) => p[0]*q[0] + p[1]*q[1] + p[2]*q[2];
+  const det = dot(a, cross(b, c));
+  return det ? [cross(b, c), cross(c, a), cross(a, b)].map(r => dot(r, d)/det) : [0,0,0];
+}
+const QUALITY = { low:{ dpr:1, shadows:false }, medium:{ dpr:1.5, shadows:true }, high:{ dpr:2, shadows:true } };
 const VIEWS = { front:[0,0], back:[Math.PI,0], side:[Math.PI/2,0], top:[0,1.57], isometric:[Math.PI/4,.6155] };
 
 function view(el, scene) {
@@ -549,23 +861,66 @@ function view(el, scene) {
     return { ...m, local:m.data.pos, pos:buffer(pos), nor:buffer(nor), size:pos.length/3 };
   }).sort((a, b) => (a.opacity ?? scene.mats[a.node.mat ?? 'plastic'][3] ?? 1) < 1 ? 1 : -1);
 
-  const amb = [0,0,0], dl = [0,1,0,0,1,0], dc = Array(6).fill(0), pp = Array(6).fill(0), pc = Array(6).fill(0); let nd = 0, np = 0;
-  const lights = scene.lights.length ? scene.lights : [{type:'ambient', intensity:.45}, {type:'directional', intensity:.8, direction:[-1,-2,-1]}];
-  for (const l of lights) {
-    const c = rgb(l.color ?? '#ffffff').map(v => v*(l.intensity ?? 1));
-    if (l.type === 'ambient') c.forEach((v, k) => amb[k] += v);
-    else if (l.type === 'directional' && nd < 2) { dl.splice(nd*3, 3, ...norm((l.direction ?? [-1,-2,-1]).map(v => -v))); dc.splice(nd++*3, 3, ...c); }
-    else if (l.type === 'point' && np < 2) { pp.splice(np*3, 3, ...(l.position ?? [0,3,0])); pc.splice(np++*3, 3, ...c); }
-    else throw new SixDError('E108', `Unsupported light or too many of one type: ${l.type}`, 'scene');
+  const lights = packLights(scene.lights.length ? scene.lights : [{type:'ambient', intensity:.45}, {type:'directional', intensity:.8, direction:[-1,-2,-1]}]);
+  let depth = null;
+  if (lights.shadow) {
+    const program = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, DVS], [gl.FRAGMENT_SHADER, DFS]]) { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); gl.attachShader(program, sh); }
+    gl.bindAttribLocation(program, P, 'p'); gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new SixDError('E120', gl.getProgramInfoLog(program), 'renderer');
+    const map = gl.createTexture(), frameBuffer = gl.createFramebuffer(), z = gl.createRenderbuffer();
+    gl.bindTexture(gl.TEXTURE_2D, map); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1024, 1024, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    for (const [key, value] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, key, value);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, z); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, 1024, 1024);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, frameBuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, map, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, z);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const casters = meshes.filter(m => !m.wire && (m.opacity ?? scene.mats[m.node.mat ?? 'plastic'][3] ?? 1) >= 1).map(m => {
+      let r = 0;
+      for (let i = 0; i < m.local.length; i += 3) r = Math.max(r, Math.hypot(m.local[i], m.local[i+1], m.local[i+2]));
+      return { m, r };
+    });
+    depth = { program, frameBuffer, casters };
   }
+  /* Draws the scene from the shadow light. Returns the light matrix, or null when nothing casts. */
+  const drawShadow = () => {
+    const shown = depth.casters.filter(c => !within(c.m.node, x => !x.visible)).map(c => {
+      const w = worldOf(c.m.node), scale = Math.max(Math.hypot(w[0],w[1],w[2]), Math.hypot(w[4],w[5],w[6]), Math.hypot(w[8],w[9],w[10]));
+      return { ...c, w, at:w.slice(12, 15), size:c.r*scale };
+    });
+    if (!shown.length) return null;
+    const lo = [0,1,2].map(k => Math.min(...shown.map(c => c.at[k]-c.size))), hi = [0,1,2].map(k => Math.max(...shown.map(c => c.at[k]+c.size)));
+    const vp = lightMatrix(lights.shadow, lo.map((v, k) => (v+hi[k])/2), Math.hypot(...lo.map((v, k) => hi[k]-v))/2 || 1);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, depth.frameBuffer); gl.useProgram(depth.program); gl.viewport(0, 0, 1024, 1024);
+    gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.disableVertexAttribArray(Nn); gl.uniformMatrix4fv(gl.getUniformLocation(depth.program, 'vp'), false, vp);
+    for (const c of shown) {
+      gl.uniformMatrix4fv(gl.getUniformLocation(depth.program, 'm'), false, c.w);
+      gl.bindBuffer(gl.ARRAY_BUFFER, c.m.pos); gl.enableVertexAttribArray(P); gl.vertexAttribPointer(P, 3, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.TRIANGLES, 0, c.m.size);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(prog);
+    return vp;
+  };
 
+  const set = scene.settings;
+  if (set.quality !== undefined && !Object.hasOwn(QUALITY, set.quality)) throw new SixDError('E104', 'quality must be low, medium or high', 'scene');
+  let quality = QUALITY[set.quality ?? 'medium'], showGrid = !!set.grid, showAxes = !!set.axes, selected = null;
+  const lines = points => ({ buffer:buffer(points), size:points.length/3 });
+  const grid = lines(Array.from({length:21}, (_, k) => k-10).flatMap(k => [k,0,-10, k,0,10, -10,0,k, 10,0,k]));
+  const axes = [[1,0,0], [0,1,0], [0,0,1]].map(c => ({ ...lines([0,.002,0, c[0]*5, c[1]*5 + .002, c[2]*5]), color:c }));
+  const drawLines = (line, color) => {
+    gl.uniformMatrix4fv(U('m'), false, transform()); gl.uniform3fv(U('col'), color); gl.uniform1f(U('emit'), 1); gl.uniform1f(U('alpha'), 1); gl.depthMask(true);
+    gl.disableVertexAttribArray(Nn); gl.vertexAttrib3f(Nn, 0, 1, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, line.buffer); gl.enableVertexAttribArray(P); gl.vertexAttribPointer(P, 3, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.LINES, 0, line.size);
+  };
   const cam = scene.camera, fov = (cam.fov ?? 45)*RAD, t0 = scene.target;
   const from = (cam.position ?? [5,4,7]).map((v, k) => v - t0[k]);
   const home = { dist:Math.hypot(...from) || 8, yaw:Math.atan2(from[0], from[2]), pitch:Math.asin(norm(from)[1]), target:t0 };
   let s = { ...home }, frame = 0;
   const draw = () => {
     frame = 0;
-    const dpr = Math.min(root.devicePixelRatio || 1, 1.5), w = canvas.clientWidth*dpr|0, h = canvas.clientHeight*dpr|0;
+    const dpr = Math.min(root.devicePixelRatio || 1, quality.dpr), w = canvas.clientWidth*dpr|0, h = canvas.clientHeight*dpr|0;
     if (!w || !h) return;
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     const z = [Math.cos(s.pitch)*Math.sin(s.yaw), Math.sin(s.pitch), Math.cos(s.pitch)*Math.cos(s.yaw)];
@@ -573,17 +928,22 @@ function view(el, scene) {
     const V = [x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0, d(x),d(y),d(z),1];
     const n = .1, f = 1000, k = 1/Math.tan(fov/2), hh = s.dist*Math.tan(fov/2), asp = w/h;
     const Pm = cam.projection === 'orthographic' ? [1/(hh*asp),0,0,0, 0,1/hh,0,0, 0,0,-2/(f-n),0, 0,0,-(f+n)/(f-n),1] : [k/asp,0,0,0, 0,k,0,0, 0,0,(f+n)/(n-f),-1, 0,0,2*f*n/(n-f),0];
+    const lvp = depth && quality.shadows && drawShadow();
+    gl.uniform1f(U('sk'), lvp ? lights.shadow.slot : -1); if (lvp) gl.uniformMatrix4fv(U('lvp'), false, lvp);
+    gl.uniform3fv(U('sp[0]'), lights.sp); gl.uniform3fv(U('sd[0]'), lights.sd); gl.uniform3fv(U('sc[0]'), lights.sc); gl.uniform2fv(U('sa[0]'), lights.sa);
     gl.viewport(0, 0, w, h); gl.clearColor(...rgb(scene.background), 1); gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.uniformMatrix4fv(U('vp'), false, mul(Pm, V)); gl.uniform3fv(U('eye'), eye); gl.uniform3fv(U('amb'), amb);
-    gl.uniform3fv(U('dl[0]'), dl); gl.uniform3fv(U('dc[0]'), dc); gl.uniform3fv(U('pp[0]'), pp); gl.uniform3fv(U('pc[0]'), pc);
+    gl.uniformMatrix4fv(U('vp'), false, mul(Pm, V)); gl.uniform3fv(U('eye'), eye); gl.uniform3fv(U('amb'), lights.amb);
+    gl.uniform3fv(U('dl[0]'), lights.dl); gl.uniform3fv(U('dc[0]'), lights.dc); gl.uniform3fv(U('pp[0]'), lights.pp); gl.uniform3fv(U('pc[0]'), lights.pc);
+    if (showGrid) drawLines(grid, [.35,.35,.35]);
+    if (showAxes) axes.forEach(a => drawLines(a, a.color));
     for (const m of meshes) {
       if (within(m.node, x => !x.visible)) continue;
       const [mc, met, rough, mo = 1, em = 0] = scene.mats[m.node.mat ?? 'plastic'], alpha = m.opacity ?? mo;
       const world = worldOf(m.node), c = [world.slice(0,3), world.slice(4,7), world.slice(8,11)];
       gl.depthMask(alpha >= 1);
       gl.uniformMatrix4fv(U('m'), false, world); gl.uniformMatrix3fv(U('nm'), false, [...cross(c[1],c[2]), ...cross(c[2],c[0]), ...cross(c[0],c[1])]); gl.uniform3fv(U('col'), rgb(m.node.color ?? mc));
-      gl.uniform1f(U('met'), met); gl.uniform1f(U('rough'), rough); gl.uniform1f(U('alpha'), alpha); gl.uniform1f(U('emit'), m.node.hl ? Math.max(em, .5) : em);
+      gl.uniform1f(U('met'), met); gl.uniform1f(U('rough'), rough); gl.uniform1f(U('alpha'), alpha); gl.uniform1f(U('emit'), m.node.hl || within(m.node, x => x === selected) ? Math.max(em, .5) : em);
       for (const [loc, b] of [[P, m.pos], [Nn, m.nor]]) { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0); }
       gl.drawArrays(m.wire ? gl.LINES : gl.TRIANGLES, 0, m.size);
     }
@@ -619,29 +979,51 @@ function view(el, scene) {
     }
     return hit;
   };
+  const find = id => { const n = scene.nodes.get(id); if (!n) throw new SixDError('E107', `Element not found: ${id}`, scene.file); return n; };
+  let picked = [];
+  const select = node => { if (node === selected) return; selected = node; picked.forEach(f => f(node ? { id:node.id, label:node.attrs?.label } : null)); render(); };
+  const focus = node => { const b = node && bounds(scene, node); if (!b) return; s.target = b.center; s.dist = Math.max(.5, Math.min(500, b.radius/Math.sin(fov/2)*1.1)); render(); };
+  const draggable = node => { while (node && !node.attrs?.draggable) node = node.parent; return node; };
+  let dragging = null, dragged = false;
+  const moveDrag = (dx, dy) => {
+    const k = 2*s.dist*Math.tan(fov/2)/canvas.clientHeight, right = [Math.cos(s.yaw), 0, -Math.sin(s.yaw)];
+    const up = [-Math.sin(s.pitch)*Math.sin(s.yaw), Math.cos(s.pitch), -Math.sin(s.pitch)*Math.cos(s.yaw)];
+    const move = toLocal(worldOf(dragging.parent), right.map((v, n) => (v*dx - up[n]*dy)*k));
+    dragging.pos = dragging.pos.map((v, n) => v + move[n]);
+    if (!dragged) { dragged = true; runtime.fire('dragStart', dragging); }
+    runtime.fire('drag', dragging); render(); wake();
+  };
+  const endDrag = () => { if (dragging && dragged) runtime.fire('dragEnd', dragging); dragging = null; render(); wake(); };
+  const pan = (dx, dy) => {
+    const k = s.dist/canvas.clientHeight, right = [Math.cos(s.yaw), 0, -Math.sin(s.yaw)];
+    s.target = s.target.map((v, n) => v - right[n]*dx*k + (n === 1 ? dy*k : 0)); render();
+  };
+  canvas.addEventListener('touchmove', e => { if (e.touches.length > 1 || dragging) e.preventDefault(); }, {passive:false});
+  canvas.addEventListener('touchstart', e => { if (e.touches.length > 1 || (e.touches[0] && draggable(pick(e.touches[0])))) e.preventDefault(); }, {passive:false});
   const touch = (event, e) => { const node = pick(e); if (node) { runtime.fire(event, node); render(); wake(); } };
   let down = null, over = null;
-  canvas.ondblclick = e => touch('doubleClick', e);
+  canvas.ondblclick = e => { touch('doubleClick', e); if (set.selectable) focus(pick(e)); };
   const pointers = new Map();
-  canvas.onpointerdown = e => { down = [e.clientX, e.clientY]; touch('pointerDown', e); pointers.set(e.pointerId, e); canvas.setPointerCapture(e.pointerId); canvas.focus({preventScroll:true}); };
-  canvas.onpointerup = e => { pointers.delete(e.pointerId); touch('pointerUp', e); if (down && !pointers.size && Math.hypot(e.clientX-down[0], e.clientY-down[1]) < 6) touch('click', e); };
-  canvas.onpointercancel = e => { pointers.delete(e.pointerId); down = null; };
+  canvas.onpointerdown = e => { dragged = false; dragging = pointers.size ? null : draggable(pick(e)); down = [e.clientX, e.clientY]; touch('pointerDown', e); pointers.set(e.pointerId, e); canvas.setPointerCapture(e.pointerId); canvas.focus({preventScroll:true}); };
+  canvas.onpointerup = e => { pointers.delete(e.pointerId); touch('pointerUp', e); const tap = !dragged && down && !pointers.size && Math.hypot(e.clientX-down[0], e.clientY-down[1]) < 6; endDrag(); if (tap) { if (set.selectable) select(pick(e)); touch('click', e); } };
+  canvas.onpointercancel = e => { pointers.delete(e.pointerId); down = null; endDrag(); };
   canvas.onpointermove = e => {
     const old = pointers.get(e.pointerId); if (!old) { if (runtime.has('hover')) { const n = pick(e); if (n !== over && (over = n)) { runtime.fire('hover', n); render(); wake(); } } return; }
     const dx = e.clientX - old.clientX, dy = e.clientY - old.clientY;
     const other = [...pointers.values()].find(p => p.pointerId !== e.pointerId);
     pointers.set(e.pointerId, e);
+    if (dragging && !other) { if (dragged || Math.hypot(e.clientX-down[0], e.clientY-down[1]) >= 6) { moveDrag(dragged ? dx : e.clientX-down[0], dragged ? dy : e.clientY-down[1]); } return; }
+    if (other) { endDrag(); down = null; pan(dx/2, dy/2); }
     if (other) return zoom(Math.hypot(old.clientX-other.clientX, old.clientY-other.clientY) / (Math.hypot(e.clientX-other.clientX, e.clientY-other.clientY) || 1));
     if (e.shiftKey || e.buttons === 2) {
-      const k = s.dist/canvas.clientHeight, right = [Math.cos(s.yaw), 0, -Math.sin(s.yaw)];
-      s.target = s.target.map((v, n) => v - right[n]*dx*k + (n === 1 ? dy*k : 0)); render();
+      pan(dx, dy);
     } else orbit(-dx*.008, dy*.008);
   };
   canvas.oncontextmenu = e => e.preventDefault();
   canvas.addEventListener('wheel', e => { if (document.activeElement !== canvas && !e.ctrlKey) return; e.preventDefault(); zoom(Math.exp(e.deltaY*.001)); }, {passive:false});
   canvas.onkeydown = e => {
     const move = {ArrowLeft:[-.1,0], ArrowRight:[.1,0], ArrowUp:[0,.1], ArrowDown:[0,-.1]}[e.key];
-    if (move) { e.preventDefault(); orbit(...move); } else if (e.key === '+') zoom(.9); else if (e.key === '-') zoom(1.1);
+    if (move) { e.preventDefault(); orbit(...move); } else if (e.key === '+') zoom(.9); else if (e.key === '-') zoom(1.1); else if (e.key === 'f') focus(selected);
   };
   const observer = new ResizeObserver(render); observer.observe(canvas);
   wake();
@@ -656,6 +1038,12 @@ function view(el, scene) {
     reset() { runtime.reset(); render(); wake(); },
     setView(n) { if (VIEWS[n]) { [s.yaw, s.pitch] = VIEWS[n]; render(); } },
     resetCamera() { s = { ...home }; render(); },
+    select(id) { select(id == null ? null : find(id)); },
+    onSelect(fn) { picked.push(fn); },
+    focus(id) { focus(id == null ? selected : find(id)); },
+    setGrid(v) { showGrid = !!v; render(); },
+    setAxes(v) { showAxes = !!v; render(); },
+    setQuality(q) { if (!Object.hasOwn(QUALITY, q)) throw new SixDError('E104', 'quality must be low, medium or high', 'scene'); quality = QUALITY[q]; render(); },
     fullscreen() { return el.requestFullscreen?.(); },
     destroy() { playing = false; cancelAnimationFrame(loop); seen.disconnect(); cancelAnimationFrame(frame); observer.disconnect(); gl.getExtension('WEBGL_lose_context')?.loseContext(); canvas.remove(); }
   };
@@ -678,7 +1066,7 @@ async function load({ container, source, code, read: reader }) {
     throw error;
   }
 }
-const SixD = { schema:SCHEMA, version:'1.0.0-alpha.11', load, parse, build, resolve, createRuntime, SixDError };
+const SixD = { schema:SCHEMA, version:'1.0.0-alpha.16', load, parse, build, resolve, createRuntime, SixDError, packLights, lightMatrix, bounds, toLocal };
 if (typeof module !== 'undefined') module.exports = SixD;
 root.SixD = SixD;
 if (root.document) {

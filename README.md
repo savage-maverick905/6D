@@ -1,4 +1,4 @@
-# 6D Engine 1.0.0-alpha.2 (Phase 2)
+# 6D Engine 1.0.0-alpha.16
 
 Run: `python -m http.server`, then open http://localhost:8000. Test: `node test.js`.
 
@@ -68,6 +68,23 @@ Not yet: physics, cross-sections, measurement, guided steps, extrude, lathe, cus
 
 ## Procedural shapes
 `<extrude points="x z, ..." height>` (simple outline, no holes), `<lathe points="radius y, ...">`, `<mesh vertices="x y z, ..." faces="0 1 2, ...">`, `<repeat count offset rotate>` (ids inside become id.0, id.1, ...). Not yet: holes in extrusions, parametric surfaces, booleans. See examples/parts.html.
+
+## Loft
+`<loft sections="x width bottom top roundness, ..." steps segments>` skins a smooth surface along X through cross-sections. Roundness is optional: 2 is an ellipse, higher is boxier (default 2.5, maximum 20). `<loft points="x y z, ..." ring="N">` lofts your own rings of N points each, in matching order. `steps` (1 to 32, default 6) sets smoothness between rings; `steps="1"` joins them straight. Ends are capped flat, and caps assume the end ring is convex. See examples/car.html.
+
+## Holes and parametric surfaces
+`<extrude points="..." holes="x z, x z, x z; x z, ...">` cuts holes, separated by `;`. Holes must be inside the outline and must not touch.
+
+`<surface x="..." y="..." z="..." u="from to" v="from to" usteps vsteps>` draws a surface from formulas in `u` and `v` (defaults: x `u`, y `0`, z `v`, ranges -1 to 1, 32 steps). Operators `+ - * /`; functions sin cos tan (degrees) sqrt abs min max pow exp floor; constant pi. Surfaces have no thickness. See examples/surfaces.html.
+
+## Booleans
+`<union>`, `<subtract>` and `<intersect>` combine the solids inside them into one shape; `<subtract>` removes every later child from the first. The result takes the element's material or colour, else the first child's. Ids inside are used up, so animate or script the boolean itself. Operands must be closed (no plane, circle, ring or surface; lathe profiles must be closed; mesh faces consistently wound). See examples/car.html.
+
+## Spot lights and shadows
+`<light type="spot" position="0 5 0" direction="0 -1 0" angle="30" softness="0.2">`: `angle` is the half-angle of the cone (up to 80), `softness` 0 to 1 fades its edge. Up to 2 spot lights. Add `shadow` to one directional or spot light to cast shadows; only the first one marked is used. Transparent and wireframe shapes cast none. See examples/shadows.html.
+
+## View tools and dragging
+On `<scene>`: `grid`, `axes`, `selectable` (click selects, double-click or F focuses), `quality="low|medium|high"` (low turns shadows off). `draggable="true"` lets a shape or group be dragged in the view plane; scripts get `on dragStart(id)`, `on drag(id)`, `on dragEnd(id)`. Animations take `delay="1s"` (applies once, before the first run). Two fingers pan and zoom. Host: select, onSelect, focus, setGrid, setAxes, setQuality. See examples/tools.html.
 
 ## Website and keys (Vercel)
 Set ADMIN_PASSWORD and SIGNING_SECRET (24+ characters each) and redeploy. Revoke with REVOKED_KEYS=id,id.

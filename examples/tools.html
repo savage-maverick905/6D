@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>6D view tools</title>
+<style>body{background:#1E1E1E;margin:0}#view{height:100vh}</style>
+<div id="view"></div>
+<textarea hidden id="source">
+<scene grid="true" axes="true" selectable="true">
+  <camera position="0 5 8" fov="40"/>
+  <box id="crate" position="0 0.5 0" color="#ED6627" draggable="true"/>
+  <sphere id="ball" position="2.5 0.5 0" radius="0.5" material="steel"/>
+  <animation target="ball" property="position.y" from="0.5" to="2" duration="1s" delay="2s" loop="true"/>
+  <script>on dragEnd(crate) { crate.setColor("#00ADEF"); }</script>
+</scene>
+</textarea>
+<script src="../6d-engine.js"></script>
+<script>window.view = SixD.load({ container: '#view', code: document.getElementById('source').value.trim() });</script>
+</html>

@@ -64,3 +64,77 @@ console.log('Procedural tests passed');
   }
   console.log('All lesson code runs cleanly');
 })().catch(e => { console.log(e); process.exit(1); });
+{
+  const data = body => SixD.build(SixD.parse(`<scene>${body}</scene>`)).meshes[0].data;
+  const volume = d => { let v = 0; for (let i = 0; i < d.pos.length; i += 9) { const [a,b,c,e,f,g,h,j,k] = d.pos.slice(i, i+9); v += a*(f*k-g*j) + b*(g*h-e*k) + c*(e*j-f*h); } return v/6; };
+  const square = x => [[1,1],[-1,1],[-1,-1],[1,-1]].map(([y,z]) => `${x} ${y} ${z}`).join(', ');
+  const cube = data(`<loft ring="4" steps="1" points="${square(-1)}, ${square(1)}"/>`);
+  assert(Math.abs(Math.abs(volume(cube)) - 8) < 1e-9);
+  const d = data('<loft/>');
+  assert(d.pos.length === d.nor.length && d.pos.every(Number.isFinite) && d.nor.every(Number.isFinite));
+  /* Outward normals: a side normal points away from the X axis, in both section orders. */
+  for (const s of ['0 2 -1 1, 2 2 -1 1', '2 2 -1 1, 0 2 -1 1']) { const t = data(`<loft steps="1" sections="${s}"/>`); assert(t.pos[1]*t.nor[1] + t.pos[2]*t.nor[2] > 0); }
+  for (const b of ['<loft sections="0 1 0 1"/>', '<loft sections="0 0 0 1, 1 1 0 1"/>', '<loft points="0 0 0, 1 1 1"/>', '<loft steps="0"/>']) assert.throws(() => data(b), /E104/, b);
+  const car = fs.readFileSync('examples/car.html', 'utf8').split('id="source">')[1].split('</textarea>')[0].trim();
+  assert(SixD.build(SixD.parse(car)).meshes.every(m => m.data.pos.every(Number.isFinite)));
+  console.log('Loft tests passed');
+}
+{
+  const data = body => SixD.build(SixD.parse(`<scene>${body}</scene>`)).meshes[0].data;
+  const square = s => `-${s} -${s}, ${s} -${s}, ${s} ${s}, -${s} ${s}`;
+  const d = data(`<extrude height="1" points="${square(2)}" holes="${square(1)}"/>`);
+  let top = 0;
+  for (let i = 0; i < d.pos.length; i += 9) if (d.nor[i+1] === 1) { const [a,,b,c,,e,f,,g] = d.pos.slice(i, i+9); top += Math.abs((c-a)*(g-b) - (f-a)*(e-b))/2; }
+  assert.equal(top, 12);
+  for (const h of [square(3), '0 0, 1 1', `${square(1)}; ${square(.5)}`, '']) assert.throws(() => data(`<extrude points="${square(2)}" holes="${h}"/>`), /E104/, h);
+  const s = data('<surface usteps="4" vsteps="4" y="u*u + pow(v, 2)"/>');
+  assert.equal(s.pos.length, 4*4*6*3); assert.equal(s.pos[1], 2); assert(s.nor.every(Number.isFinite));
+  for (const y of ['alert(1)', 'u.constructor', 'sqrt(0-1)', 'u +', 'pow(u)']) assert.throws(() => data(`<surface y="${y}"/>`), /E104/, y);
+  const page = fs.readFileSync('examples/surfaces.html', 'utf8').split('id="source">')[1].split('</textarea>')[0].trim();
+  assert.equal(SixD.build(SixD.parse(page)).meshes.length, 2);
+  console.log('Hole and surface tests passed');
+}
+{
+  const data = body => SixD.build(SixD.parse(`<scene>${body}</scene>`)).meshes[0].data;
+  const volume = d => { let v = 0; for (let i = 0; i < d.pos.length; i += 9) { const [a,b,c,e,f,g,h,j,k] = d.pos.slice(i, i+9); v += a*(f*k-g*j) + b*(g*h-e*k) + c*(e*j-f*h); } return v/6; };
+  const two = '<box size="2 2 2"/><box size="2 2 2" position="1 0 0"/>';
+  for (const [op, want] of [['union', 12], ['subtract', 4], ['intersect', 4]]) assert(Math.abs(volume(data(`<${op}>${two}</${op}>`)) - want) < 1e-6, op);
+  const block = 'points="-1 -1, 1 -1, 1 1, -1 1" height="2"';
+  for (const shape of [`<extrude ${block}/>`, '<extrude points="-1 1, 1 1, 1 -1, -1 -1" height="2"/>', '<box size="2 2 2" scale="-1 1 1"/>'])
+    assert(Math.abs(volume(data(`<subtract>${shape}<box size="1 4 1"/></subtract>`)) - 6) < 1e-6, shape);
+  assert(volume(data('<subtract><sphere/><cylinder radius="0.4" height="4"/></subtract>')) < volume(data('<sphere/>')));
+  const s = SixD.build(SixD.parse('<scene><subtract id="cut"><box id="a" color="#ff0000"/><box id="b"/></subtract></scene>'));
+  assert(s.nodes.has('cut') && !s.nodes.has('a') && s.meshes.length === 1 && s.meshes[0].node.color === '#ff0000');
+  assert.throws(() => data('<union></union>'), /E104/);
+  assert.throws(() => data('<union><plane/></union>'), /E104/);
+  const car = fs.readFileSync('examples/car.html', 'utf8').split('id="source">')[1].split('</textarea>')[0].trim();
+  console.time('car build'); SixD.build(SixD.parse(car)); console.timeEnd('car build');
+  console.log('Boolean tests passed');
+}
+{
+  const u = SixD.packLights([{ type:'spot', angle:30, shadow:true }]);
+  assert(u.shadow.slot === 2 && Math.abs(u.sa[0] - Math.cos(Math.PI/6)) < 1e-9 && u.sa[1] > u.sa[0]);
+  assert.equal(SixD.packLights([{ type:'directional' }]).shadow, null);
+  for (const bad of [[{ type:'point', shadow:true }], [{ type:'spot', angle:90 }], [{ type:'spot' }, { type:'spot' }, { type:'spot' }]]) assert.throws(() => SixD.packLights(bad), /E108/);
+  for (const light of [{ dir:[0,-1,0] }, { dir:[0,-1,0], position:[0,5,0], angle:40 }]) {
+    const m = SixD.lightMatrix(light, [0,0,0], 3), w = m[15];
+    assert(m.every(Number.isFinite) && Math.abs(m[12]/w) < 1e-9 && Math.abs(m[13]/w) < 1e-9 && Math.abs(m[14]/w) <= 1);
+  }
+  const page = fs.readFileSync('examples/shadows.html', 'utf8').split('id="source">')[1].split('</textarea>')[0].trim();
+  SixD.packLights(SixD.build(SixD.parse(page)).lights);
+  console.log('Light tests passed');
+}
+{
+  const make = body => SixD.build(SixD.parse(`<scene>${body}</scene>`));
+  const sc = make('<box id="b"/><animation target="b" property="position.x" from="0" to="1" duration="1s" delay="1s"/>'), rt = SixD.createRuntime(sc), b = sc.nodes.get('b');
+  rt.step(.6); assert.equal(b.pos[0], 0); rt.step(.9); assert(Math.abs(b.pos[0] - .5) < 1e-9);
+  rt.reset(); rt.step(.5); assert.equal(b.pos[0], 0);
+  const g = make('<group id="g" position="3 0 0" scale="2 2 2"><box id="c" size="2 2 2"/></group>');
+  const around = SixD.bounds(g, g.nodes.get('g'));
+  assert.deepEqual(around.center, [3,0,0]); assert(Math.abs(around.radius - Math.hypot(4,4,4)/2) < 1e-9);
+  assert.deepEqual(SixD.toLocal([2,0,0,0, 0,2,0,0, 0,0,2,0, 0,0,0,1], [2,4,6]), [1,2,3]);
+  const drag = make('<box id="d" draggable="true"/><script>on dragEnd(d) { d.setColor("#ff0000"); }</script>');
+  const dr = SixD.createRuntime(drag); let seen; dr.on('dragEnd', e => seen = e.id);
+  dr.fire('dragEnd', drag.nodes.get('d')); assert(seen === 'd' && drag.nodes.get('d').color === '#ff0000');
+  console.log('View tool tests passed');
+}

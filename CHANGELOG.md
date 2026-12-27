@@ -13,3 +13,18 @@ Academy lessons 43-56 with sliders and part descriptions; fixed forces being los
 
 ## 1.0.0-alpha.11
 Landing page and API keys in the main project; the old demo is now demo.html.
+
+## 1.0.0-alpha.12
+`<loft>` for smooth curved surfaces, with a rounded car example.
+
+## 1.0.0-alpha.13
+Holes in extrusions and parametric surfaces.
+
+## 1.0.0-alpha.14
+Union, subtract and intersect; wheel arches on the car; extrusion faces now wound outward. Phase 1 complete.
+
+## 1.0.0-alpha.15
+Spot lights and shadows.
+
+## 1.0.0-alpha.16
+Grid, axes, selection, focus, two-finger pan, quality presets, dragging and animation delay. Phase 2 complete.

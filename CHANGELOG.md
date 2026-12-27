@@ -49,3 +49,6 @@ Fixed `<joint>` between non-rotating bodies; coupe example.
 
 ## 1.0.0-alpha.23
 Hinges can `mount` on a moving body; Studio cross-section and Measure controls.
+
+## 1.0.0-alpha.24
+Studio camera views, focus, grid, explode, Delete and Ctrl+D shortcuts.

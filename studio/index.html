@@ -35,6 +35,10 @@ textarea{flex:1;min-width:0;background:#171717;color:#F2F2F2;resize:none;white-s
   <select id="cutAxis" aria-label="Cross-section axis"><option value="">No section</option><option value="x">Section X</option><option value="y">Section Y</option><option value="z">Section Z</option></select>
   <input id="cutAt" type="range" min="-5" max="5" step="0.05" value="0" aria-label="Cross-section position">
   <button id="measure">Measure</button>
+  <select id="viewPick" aria-label="Camera view"><option value="">View</option><option value="front">Front</option><option value="back">Back</option><option value="side">Side</option><option value="top">Top</option><option value="isometric">Isometric</option><option value="reset">Reset view</option></select>
+  <button id="focus">Focus</button>
+  <label><input id="grid" type="checkbox"> Grid</label>
+  <label>Explode <input id="explode" type="range" min="0" max="1" step="0.02" value="0"></label>
 </div>
 <main>
   <aside id="tree" aria-label="Scene hierarchy"></aside>
@@ -110,16 +114,37 @@ function refresh(delay = 0) {
     try {
       const next = await SixD.load({ container: host, source: current, code: files[current], read: async path => { if (!Object.hasOwn(files, path)) throw new SixD.SixDError('E109', 'File is not in this project', path); return files[path]; } });
       if (id !== run) return next.destroy();
-      scene = next; section();
+      scene = next; section(); tools();
       scene.on('click', part => { const root = tree(); (function seek(n) { if (n.attrs.id === part.id) { selected = n.at; panels(); } n.children.forEach(seek); })(root); });
     } catch (error) { if (id === run) { log(error.message); gutter(error.line); } }
   }, delay);
 }
 const section = () => scene?.setSection($('cutAxis').value || null, +$('cutAt').value);
 $('cutAxis').onchange = $('cutAt').oninput = section;
+const selectedId = () => {
+  let id;
+  (function seek(n) { if (n.at === selected) id = n.attrs.id; n.children.forEach(seek); })(tree());
+  return id;
+};
+/* Grid and explode survive the preview rebuilding after each edit. */
+const tools = () => { scene?.setGrid($('grid').checked); scene?.explode(+$('explode').value); };
+$('grid').onchange = $('explode').oninput = tools;
+$('viewPick').onchange = () => {
+  const v = $('viewPick').value; $('viewPick').value = '';
+  if (v === 'reset') scene?.resetCamera(); else scene?.setView(v);
+};
+$('focus').onclick = () => {
+  const id = selectedId();
+  if (!scene || id === undefined) return log('Select an object that has an id, then press Focus.');
+  try { scene.focus(id); } catch (error) { log(error.message); }
+};
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea, select')) return;
+  if (e.key === 'Delete') $('delete').click();
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); $('duplicate').click(); }
+});
 $('measure').onclick = () => {
-  const root = tree(); let id;
-  (function seek(n) { if (n.at === selected) id = n.attrs.id; n.children.forEach(seek); })(root);
+  const id = selectedId();
   if (!scene || id === undefined) return log('Select an object that has an id, then press Measure.');
   try { log(`${id}: ${scene.measure(id).size.map(v => v.toFixed(2)).join(' × ')} m (width × height × depth)`); } catch (error) { log(error.message); }
 };

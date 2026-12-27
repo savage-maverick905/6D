@@ -28,6 +28,8 @@ function physics(scene, onCollision) {
         Object.assign(body, { hinge:a.hinge, e, I, w:e.map(v => v*dot(e, body.w)), inv:0, v:[0,0,0] });
       }
     }
+    if (a.mount !== undefined && !body.hinge) throw new Error('A mounted body also needs a hinge');
+    body.mountId = a.mount;
     byId.set(a.target, body); return body;
   });
   const springs = scene.springs.map(s => {
@@ -35,13 +37,28 @@ function physics(scene, onCollision) {
     if (!a || !b) throw new Error('A spring must join two bodies');
     return { a, b, k:s.stiffness ?? 20, c:s.damping ?? .5, length:s.length ?? Math.hypot(...a.node.pos.map((v, i) => v - b.node.pos[i])) };
   });
+  /* A mounted hinge rides along with another body. The mount feels no reaction. */
+  const mounted = bodies.filter(b => b.mountId !== undefined);
+  for (const b of mounted) {
+    b.mount = byId.get(b.mountId);
+    if (!b.mount || b.mount === b || b.mount.w) throw new Error('A hinge mount must be another body that does not spin or hinge');
+    b.last = [...b.mount.node.pos];
+  }
+  function carry() {
+    for (const b of mounted) {
+      const d = b.mount.node.pos.map((v, i) => v - b.last[i]);
+      b.hinge = b.hinge.map((v, i) => v + d[i]);
+      b.node.pos = b.node.pos.map((v, i) => v + d[i]);
+      b.last = [...b.mount.node.pos];
+    }
+  }
   /* A fixed joint keeps the starting offset between two bodies. Neither may rotate. */
   const joints = (scene.joints ?? []).map(j => {
     const a = byId.get(j.a), b = byId.get(j.b);
     if (!a || !b || a === b || a.w || b.w) throw new Error('A joint must join two different bodies that do not spin or hinge');
     return { a, b, rest:b.node.pos.map((v, i) => v - a.node.pos[i]) };
   });
-  const joined = (x, y) => joints.some(j => (j.a === x && j.b === y) || (j.a === y && j.b === x));
+  const joined = (x, y) => x.mount === y || y.mount === x || joints.some(j => (j.a === x && j.b === y) || (j.a === y && j.b === x));
   function weld() {
     for (const { a, b, rest } of joints) {
       const total = a.inv + b.inv;
@@ -117,6 +134,7 @@ function physics(scene, onCollision) {
     }
     /* Repeat so chains of joints settle. */
     for (let i = 0; i < 8; i++) weld();
+    carry();
   }
   return {
     step(dt) {

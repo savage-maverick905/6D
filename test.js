@@ -192,6 +192,12 @@ console.log('Procedural tests passed');
   assert(Math.abs(j.nodes.get('b').pos[1] - 5) < 1e-6);
   console.log('Joint tests passed');
 }
+{
+  const m = SixD.build(SixD.parse('<scene><physics gravity="0"/><box id="c" position="0 2 0"/><box id="d" position="1 2 0"/><body target="c" velocity="1 0 0"/><body target="d" hinge="0.5 2 0" mount="c"/></scene>'));
+  require('./6d-physics.js')(m, () => {}).step(1);
+  assert(Math.abs(m.nodes.get('d').pos[0] - 2) < 1e-6);
+  console.log('Mounted hinge tests passed');
+}
 /* measure() is exposed through the browser host, so test the function from source. */
 {
   const src = fs.readFileSync('6d-engine.js', 'utf8');

@@ -46,3 +46,6 @@ Guided `<step>` and quiz `<question>` elements, with an example page including s
 
 ## 1.0.0-alpha.22
 Fixed `<joint>` between non-rotating bodies; coupe example.
+
+## 1.0.0-alpha.23
+Hinges can `mount` on a moving body; Studio cross-section and Measure controls.

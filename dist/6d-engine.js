@@ -1210,7 +1210,7 @@ async function load({ container, source, code, read: reader }) {
     throw error;
   }
 }
-const SixD = { schema:SCHEMA, version:'1.0.0-alpha.27', load, parse, build, resolve, createRuntime, SixDError, packLights, lightMatrix, bounds, toLocal, packProject, openProject, toOBJ };
+const SixD = { schema:SCHEMA, version:'1.0.0-alpha.28', load, parse, build, resolve, createRuntime, SixDError, packLights, lightMatrix, bounds, toLocal, packProject, openProject, toOBJ };
 if (typeof module !== 'undefined') module.exports = SixD;
 root.SixD = SixD;
 if (root.document) {

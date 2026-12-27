@@ -1,1 +1,1 @@
-{ "name": "6d-engine", "version": "1.0.0-alpha.27", "license": "MIT", "main": "dist/6d-engine.js", "scripts": { "test": "node test.js", "start": "python -m http.server" } }
+{ "name": "6d-engine", "version": "1.0.0-alpha.28", "license": "MIT", "main": "dist/6d-engine.js", "scripts": { "test": "node test.js", "start": "python -m http.server" } }

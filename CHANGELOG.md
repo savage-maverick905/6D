@@ -61,3 +61,6 @@ Lessons 57-70, element reference, ES module entry, offline cache, device checkli
 
 ## 1.0.0-alpha.27
 Restyled pages, installable app, Studio Run and Live, keyless limited keys, default admin password, showcase scene.
+
+## 1.0.0-alpha.28
+Design tokens, phone-first Studio with panel tabs, desktop IDE grid, 6DL highlighting, new hero text.

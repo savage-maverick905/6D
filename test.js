@@ -203,3 +203,15 @@ console.log('Procedural tests passed');
   const src = fs.readFileSync('6d-engine.js', 'utf8');
   assert(src.includes('measure(a, b) { return measure(scene, a, b); }') && src.includes("U('cut')"));
 }
+
+/* alpha.30: textures and render helpers */
+{
+  const t = SixD.build(SixD.parse('<scene><material id="a" texture="brick" scale="2"/><group position="1 0 0"><box material="a"/></group></scene>'));
+  assert.deepStrictEqual(t.mats.a.slice(5), ['brick', 2]);
+  const world = SixD.worldCache(), node = t.meshes[0].node;
+  assert.strictEqual(world(node), world(node));
+  assert.strictEqual(world(node)[12], 1);
+  const identity = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
+  assert(SixD.inView(identity, [0,0,0], .1) && !SixD.inView(identity, [5,0,0], 1) && SixD.inView(identity, [1.5,0,0], 1));
+  console.log('Texture and render helper tests passed');
+}

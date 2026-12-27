@@ -1,0 +1,13 @@
+<scene name="Textures">
+  <camera position="6 4 8" target="0 0.5 0"/>
+  <material id="brick" color="#c4553a" texture="brick" scale="1"/>
+  <material id="wood" color="#b7803f" texture="wood" scale="1.5"/>
+  <material id="metal" color="#c8ccd4" metallic="0.8" texture="metal"/>
+  <material id="stone" color="#9a9a92" texture="stone" scale="2"/>
+  <material id="tile" color="#e8e8e8" texture="checker" scale="2"/>
+  <box position="-3 0.5 0" material="brick"/>
+  <cylinder position="-1 0.5 0" material="wood" radius="0.5" height="1"/>
+  <sphere position="1 0.5 0" material="metal" radius="0.6"/>
+  <box position="3 0.5 0" material="stone"/>
+  <box position="0 -0.1 0" width="9" height="0.2" depth="4" material="tile"/>
+</scene>

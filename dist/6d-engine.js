@@ -9,7 +9,7 @@ const attrs = spec => Object.fromEntries(spec.split(' ').map(a => a.split(':')))
 const NODE = 'id:s position:v rotation:v scale:v visible:b label:s description:s explode:v draggable:b';
 const MESH = NODE + ' color:c material:s opacity:n wireframe:b segments:i ';
 const GEOMETRY = { loft:'sections:l points:l ring:i steps:n', surface:'x:s y:s z:s u:l v:l usteps:i vsteps:i', extrude:'points:l holes:s height:p', lathe:'points:l', mesh:'vertices:l faces:l', box:'width:p height:p depth:p size:v', sphere:'radius:p', cylinder:'radius:p height:p', cone:'radius:p height:p', torus:'radius:p tube:p', plane:'width:p depth:p', circle:'radius:p', capsule:'radius:p height:p', ring:'radius:p inner:p', pyramid:'radius:p height:p', prism:'radius:p height:p sides:i', tube:'radius:p inner:p height:p', gear:'teeth:i radius:p thickness:p hole-radius:p tooth-depth:p' };
-const SCHEMA = { scene:attrs('name:s version:s background:c id:s class:s style:s grid:b axes:b selectable:b quality:s'), model:attrs('name:s version:s'), group:attrs(NODE), camera:attrs('position:v target:s fov:p projection:s'), light:attrs('type:s intensity:n color:c position:v direction:v angle:p softness:n shadow:b'), material:attrs('id:s color:c metallic:n roughness:n opacity:n emissive:n'), script:{} };
+const SCHEMA = { scene:attrs('name:s version:s background:c id:s class:s style:s grid:b axes:b selectable:b quality:s'), model:attrs('name:s version:s'), group:attrs(NODE), camera:attrs('position:v target:s fov:p projection:s'), light:attrs('type:s intensity:n color:c position:v direction:v angle:p softness:n shadow:b'), material:attrs('id:s color:c metallic:n roughness:n opacity:n emissive:n texture:s scale:n'), script:{} };
 Object.assign(SCHEMA, { joint:attrs('a:s b:s'), step:attrs('id:s label:s description:s target:s'), question:attrs('id:s text:s options:s answer:s'), import:attrs('src:s as:s'), instance:attrs(NODE + ' model:s'), physics:attrs('gravity:n ground:n'), body:attrs('mount:s spin:v torque:v hinge:v axis:s target:s mass:p velocity:v bounce:n friction:n fixed:b collider:s'), spring:attrs('a:s b:s stiffness:n damping:n length:n'), repeat:attrs('count:n offset:v rotate:v'), part:attrs(NODE), parameter:attrs('id:s label:s type:s min:n max:n value:n step:n unit:s'), animation:attrs('id:s target:s property:s from:n to:n keys:s duration:s loop:b easing:s autoplay:b delay:s') });
 const BOOLEANS = ['union','subtract','intersect'];
 for (const k of BOOLEANS) SCHEMA[k] = attrs(NODE + ' color:c material:s opacity:n wireframe:b');
@@ -468,7 +468,7 @@ function build(tree, file = 'inline') {
     else if (n.tag === 'spring') springs.push(a);
     else if (n.tag === 'animation') anims.push(a);
     else if (n.tag === 'parameter') params.push({ id:a.id, label:a.label ?? a.id, min:a.min ?? 0, max:a.max ?? 100, value:a.value ?? a.min ?? 0, step:a.step ?? 1, unit:a.unit ?? '' });
-    else if (n.tag === 'material') mats[a.id] = [a.color ?? '#cccccc', a.metallic ?? 0, a.roughness ?? .5, a.opacity ?? 1, a.emissive ?? 0];
+    else if (n.tag === 'material') mats[a.id] = [a.color ?? '#cccccc', a.metallic ?? 0, a.roughness ?? .5, a.opacity ?? 1, a.emissive ?? 0, a.texture, a.scale ?? 1];
     else if (n.tag === 'group' || n.tag === 'part' || GEOMETRY[n.tag] || BOOLEANS.includes(n.tag)) {
       node = { type:n.tag, id:a.id, parent, attrs:a, pos:[...a.position ?? [0,0,0]], rot:[...a.rotation ?? [0,0,0]], scl:[...a.scale ?? [1,1,1]], visible:a.visible !== false, color:a.color, mat:a.material, hl:false, part:n.tag === 'part', ex:0 };
       if (a.id || n.tag === 'part') nodes.set(a.id ?? Symbol(), node);
@@ -495,6 +495,39 @@ function build(tree, file = 'inline') {
   return { meshes, lights, camera, target, mats, nodes, anims, scripts, params, bodies, steps, questions, springs, joints, physics, file, settings:tree.attrs, background:tree.attrs.background ?? '#1E1E1E' };
 }
 const worldOf = n => n ? mul(worldOf(n.parent), transform(n.pos.map((v, i) => v + n.ex*(n.attrs.explode?.[i] ?? 0)), n.rot, n.scl)) : transform();
+/* World matrices for one frame: each node is worked out once, however many children share it. */
+function worldCache() {
+  const seen = new Map(), root = transform();
+  const get = n => {
+    if (!n) return root;
+    let w = seen.get(n);
+    if (!w) seen.set(n, w = mul(get(n.parent), transform(n.pos.map((v, i) => v + n.ex*(n.attrs.explode?.[i] ?? 0)), n.rot, n.scl)));
+    return w;
+  };
+  return get;
+}
+/* True when a sphere may be on screen. vp is a column-major view-projection matrix. */
+function inView(vp, c, r) {
+  for (let axis = 0; axis < 3; axis++) for (const sign of [1, -1]) {
+    const p = [0,1,2,3].map(k => vp[k*4+3] + sign*vp[k*4+axis]);
+    if (p[0]*c[0] + p[1]*c[1] + p[2]*c[2] + p[3] < -r*Math.hypot(p[0], p[1], p[2])) return false;
+  }
+  return true;
+}
+const radiusOf = pos => { let r = 0; for (let i = 0; i < pos.length; i += 3) r = Math.max(r, Math.hypot(pos[i], pos[i+1], pos[i+2])); return r; };
+const TEXTURES = ['brick', 'wood', 'checker', 'metal', 'stone'];
+/* Built-in textures are painted on a canvas, so they need no files. */
+function paintTexture(g, name) {
+  const fill = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  let seed = 7; const rand = () => (seed = (seed*16807) % 2147483647)/2147483647;
+  const shade = (lo, hi) => { const v = lo + rand()*(hi-lo) | 0; return `rgb(${v},${v},${v})`; };
+  fill('#fff', 0, 0, 256, 256);
+  if (name === 'checker') for (let x = 0; x < 8; x++) for (let y = 0; y < 8; y++) fill((x+y)%2 ? '#777' : '#fff', x*32, y*32, 32, 32);
+  if (name === 'brick') { fill('#bbb', 0, 0, 256, 256); for (let y = 0; y < 8; y++) for (let x = -1; x < 4; x++) fill(shade(190, 255), x*64 + (y%2)*32 + 2, y*32 + 2, 60, 28); }
+  if (name === 'wood') for (let x = 0; x < 256; x += 2) fill(shade(150, 255), x, 0, 2, 256);
+  if (name === 'metal') for (let y = 0; y < 256; y++) fill(shade(200, 255), 0, y, 256, 1);
+  if (name === 'stone') for (let x = 0; x < 256; x += 8) for (let y = 0; y < 256; y += 8) fill(shade(150, 255), x, y, 8, 8);
+}
 const within = (n, test) => !!n && (test(n) || within(n.parent, test));
 
 /* Import paths. A source that starts with "../" must keep those leading segments, which URL() would drop. */
@@ -918,21 +951,23 @@ precision highp float;
 precision mediump float;
 #endif
 void main(){vec4 e=fract(gl_FragCoord.z*vec4(1.,255.,65025.,16581375.));gl_FragColor=e-e.yzww*vec4(1./255.,1./255.,1./255.,0.);}`;
-const VS = 'attribute vec3 p,n;uniform mat4 vp,m;uniform mat3 nm;varying vec3 N,W;void main(){vec4 w=m*vec4(p,1.);W=w.xyz;N=nm*n;gl_Position=vp*w;}';
+const VS = 'attribute vec3 p,n;uniform mat4 vp,m;uniform mat3 nm;varying vec3 N,W,OP,LN;void main(){vec4 w=m*vec4(p,1.);W=w.xyz;OP=p;LN=n;N=nm*n;gl_Position=vp*w;}';
 const FS = `#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
 precision mediump float;
 #endif
-uniform vec4 cut;varying vec3 N,W;uniform vec3 col,eye,amb,dl[2],dc[2],pp[2],pc[2];uniform float met,rough,alpha,emit;
+uniform vec4 cut;varying vec3 N,W,OP,LN;uniform sampler2D tx;uniform float ts;uniform vec3 col,eye,amb,dl[2],dc[2],pp[2],pc[2];uniform float met,rough,alpha,emit;
 uniform vec3 sp[2],sd[2],sc[2];uniform vec2 sa[2];uniform mat4 lvp;uniform sampler2D sm;uniform float sk;
 float shadow(){vec4 q=lvp*vec4(W,1.);vec3 c=q.xyz/q.w*.5+.5;if(q.w<=0.||c.x<0.||c.x>1.||c.y<0.||c.y>1.||c.z>1.)return 1.;float s=0.;
 for(int x=-1;x<=1;x++){for(int y=-1;y<=1;y++){float d=dot(texture2D(sm,c.xy+vec2(x,y)/1024.),vec4(1.,1./255.,1./65025.,1./16581375.));s+=c.z-.004>d?0.:1.;}}return s/9.;}
-vec3 lit(vec3 L,vec3 c,vec3 n,vec3 v){float d=max(dot(n,L),0.);float s=pow(max(dot(n,normalize(L+v)),0.),mix(90.,4.,rough));return c*(col*d*(1.-met*.4)+mix(vec3(1.),col,met)*s*(1.-rough));}
-void main(){if(dot(W,cut.xyz)>cut.w)discard;vec3 v=normalize(eye-W),n=normalize(N);if(dot(n,v)<0.)n=-n;vec3 o=col*amb;
+vec3 lit(vec3 base,vec3 D,vec3 c,vec3 n,vec3 v){float d=max(dot(n,D),0.);float s=pow(max(dot(n,normalize(D+v)),0.),mix(90.,4.,rough));return c*(base*d*(1.-met*.4)+mix(vec3(1.),base,met)*s*(1.-rough));}
+void main(){if(dot(W,cut.xyz)>cut.w)discard;vec3 v=normalize(eye-W),n=normalize(N);if(dot(n,v)<0.)n=-n;vec3 base=col;
+if(ts>0.){vec3 b=pow(abs(normalize(LN)),vec3(4.));b/=b.x+b.y+b.z;base*=texture2D(tx,OP.zy*ts).rgb*b.x+texture2D(tx,OP.xz*ts).rgb*b.y+texture2D(tx,OP.xy*ts).rgb*b.z;}
+vec3 o=base*amb;
 float lightShadow=sk<0.?1.:shadow();
-for(int i=0;i<2;i++){float k=float(i);o+=lit(dl[i],dc[i],n,v)*(sk==k?lightShadow:1.)+lit(normalize(pp[i]-W),pc[i],n,v);
-vec3 L=normalize(sp[i]-W);o+=lit(L,sc[i],n,v)*smoothstep(sa[i].x,sa[i].y,dot(-L,sd[i]))*(sk==k+2.?lightShadow:1.);}gl_FragColor=vec4(mix(o,col,emit),alpha);}`;
+for(int i=0;i<2;i++){float k=float(i);o+=lit(base,dl[i],dc[i],n,v)*(sk==k?lightShadow:1.)+lit(base,normalize(pp[i]-W),pc[i],n,v);
+vec3 L=normalize(sp[i]-W);o+=lit(base,L,sc[i],n,v)*smoothstep(sa[i].x,sa[i].y,dot(-L,sd[i]))*(sk==k+2.?lightShadow:1.);}gl_FragColor=vec4(mix(o,base,emit),alpha);}`;
 /* World-space bounding sphere of an element and everything inside it. */
 function bounds(scene, node) {
   const lo = [Infinity,Infinity,Infinity], hi = [-Infinity,-Infinity,-Infinity];
@@ -966,6 +1001,7 @@ function view(el, scene) {
   gl.useProgram(prog); el.replaceChildren(canvas);
   const U = n => gl.getUniformLocation(prog, n), P = gl.getAttribLocation(prog, 'p'), Nn = gl.getAttribLocation(prog, 'n');
   const buffer = d => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(d), gl.STATIC_DRAW); return b; };
+  const shared = new Map();
   const meshes = scene.meshes.map(m => {
     let { pos, nor } = m.data;
     if (m.wire) {
@@ -973,10 +1009,38 @@ function view(el, scene) {
       for (let t = 0; t < pos.length; t += 9) for (const k of [0,1,1,2,2,0]) { p.push(...pos.slice(t+k*3, t+k*3+3)); n.push(...nor.slice(t+k*3, t+k*3+3)); }
       pos = p; nor = n;
     }
-    return { ...m, local:m.data.pos, pos:buffer(pos), nor:buffer(nor), size:pos.length/3 };
+    const key = pos.join() + '|' + nor.join();
+    let g = shared.get(key);
+    if (!g) shared.set(key, g = { pos:buffer(pos), nor:buffer(nor), size:pos.length/3, r:radiusOf(pos) });
+    return { ...m, local:m.data.pos, ...g };
   }).sort((a, b) => (a.opacity ?? scene.mats[a.node.mat ?? 'plastic'][3] ?? 1) < 1 ? 1 : -1);
 
   const lights = packLights(scene.lights.length ? scene.lights : [{type:'ambient', intensity:.45}, {type:'directional', intensity:.8, direction:[-1,-2,-1]}]);
+  const textures = new Map();
+  const textureFor = name => {
+    if (textures.has(name)) return textures.get(name);
+    const entry = { ready:false, handle:null };
+    textures.set(name, entry);
+    const upload = paint => {
+      const c = document.createElement('canvas'); c.width = c.height = 512;
+      paint(c.getContext('2d'), c);
+      entry.handle = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, entry.handle);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.activeTexture(gl.TEXTURE0); entry.ready = true;
+    };
+    if (TEXTURES.includes(name)) upload(g => { g.scale(2, 2); paintTexture(g, name); });
+    else {
+      const img = new Image(); img.crossOrigin = 'anonymous';
+      const fail = () => console.warn(`E109 Texture could not be loaded: ${name}. Built-in names: ${TEXTURES.join(', ')}`);
+      img.onload = () => { try { upload(g => g.drawImage(img, 0, 0, 512, 512)); render(); } catch { fail(); } };
+      img.onerror = fail; img.src = name;
+    }
+    return entry;
+  };
+  gl.uniform1i(U('tx'), 1);
   let depth = null;
   if (lights.shadow) {
     const program = gl.createProgram();
@@ -999,9 +1063,9 @@ function view(el, scene) {
     depth = { program, frameBuffer, casters };
   }
   /* Draws the scene from the shadow light. Returns the light matrix, or null when nothing casts. */
-  const drawShadow = () => {
+  const drawShadow = world => {
     const shown = depth.casters.filter(c => !within(c.m.node, x => !x.visible)).map(c => {
-      const w = worldOf(c.m.node), scale = Math.max(Math.hypot(w[0],w[1],w[2]), Math.hypot(w[4],w[5],w[6]), Math.hypot(w[8],w[9],w[10]));
+      const w = world(c.m.node), scale = Math.max(Math.hypot(w[0],w[1],w[2]), Math.hypot(w[4],w[5],w[6]), Math.hypot(w[8],w[9],w[10]));
       return { ...c, w, at:w.slice(12, 15), size:c.r*scale };
     });
     if (!shown.length) return null;
@@ -1025,17 +1089,17 @@ function view(el, scene) {
   const grid = lines(Array.from({length:21}, (_, k) => k-10).flatMap(k => [k,0,-10, k,0,10, -10,0,k, 10,0,k]));
   const axes = [[1,0,0], [0,1,0], [0,0,1]].map(c => ({ ...lines([0,.002,0, c[0]*5, c[1]*5 + .002, c[2]*5]), color:c }));
   const drawLines = (line, color) => {
-    gl.uniformMatrix4fv(U('m'), false, transform()); gl.uniform3fv(U('col'), color); gl.uniform1f(U('emit'), 1); gl.uniform1f(U('alpha'), 1); gl.depthMask(true);
+    gl.uniformMatrix4fv(U('m'), false, transform()); gl.uniform3fv(U('col'), color); gl.uniform1f(U('emit'), 1); gl.uniform1f(U('ts'), 0); gl.uniform1f(U('alpha'), 1); gl.depthMask(true);
     gl.disableVertexAttribArray(Nn); gl.vertexAttrib3f(Nn, 0, 1, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, line.buffer); gl.enableVertexAttribArray(P); gl.vertexAttribPointer(P, 3, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.LINES, 0, line.size);
   };
   const cam = scene.camera, fov = (cam.fov ?? 45)*RAD, t0 = scene.target;
   const from = (cam.position ?? [5,4,7]).map((v, k) => v - t0[k]);
   const home = { dist:Math.hypot(...from) || 8, yaw:Math.atan2(from[0], from[2]), pitch:Math.asin(norm(from)[1]), target:t0 };
-  let s = { ...home }, frame = 0;
+  let s = { ...home }, frame = 0, slow = 1, average = 16, count = 0;
   const draw = () => {
     frame = 0;
-    const dpr = Math.min(root.devicePixelRatio || 1, quality.dpr), w = canvas.clientWidth*dpr|0, h = canvas.clientHeight*dpr|0;
+    const dpr = Math.min(root.devicePixelRatio || 1, quality.dpr)*slow, w = canvas.clientWidth*dpr|0, h = canvas.clientHeight*dpr|0;
     if (!w || !h) return;
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     const z = [Math.cos(s.pitch)*Math.sin(s.yaw), Math.sin(s.pitch), Math.cos(s.pitch)*Math.cos(s.yaw)];
@@ -1043,21 +1107,26 @@ function view(el, scene) {
     const V = [x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0, d(x),d(y),d(z),1];
     const n = .1, f = 1000, k = 1/Math.tan(fov/2), hh = s.dist*Math.tan(fov/2), asp = w/h;
     const Pm = cam.projection === 'orthographic' ? [1/(hh*asp),0,0,0, 0,1/hh,0,0, 0,0,-2/(f-n),0, 0,0,-(f+n)/(f-n),1] : [k/asp,0,0,0, 0,k,0,0, 0,0,(f+n)/(n-f),-1, 0,0,2*f*n/(n-f),0];
-    const lvp = depth && quality.shadows && drawShadow();
+    const world = worldCache(), vp = mul(Pm, V);
+    const lvp = depth && quality.shadows && drawShadow(world);
     gl.uniform1f(U('sk'), lvp ? lights.shadow.slot : -1); if (lvp) gl.uniformMatrix4fv(U('lvp'), false, lvp);
     gl.uniform3fv(U('sp[0]'), lights.sp); gl.uniform3fv(U('sd[0]'), lights.sd); gl.uniform3fv(U('sc[0]'), lights.sc); gl.uniform2fv(U('sa[0]'), lights.sa);
     gl.viewport(0, 0, w, h); gl.clearColor(...rgb(scene.background), 1); gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.uniformMatrix4fv(U('vp'), false, mul(Pm, V)); gl.uniform4fv(U('cut'), cut); gl.uniform3fv(U('eye'), eye); gl.uniform3fv(U('amb'), lights.amb);
+    gl.uniformMatrix4fv(U('vp'), false, vp); gl.uniform4fv(U('cut'), cut); gl.uniform3fv(U('eye'), eye); gl.uniform3fv(U('amb'), lights.amb);
     gl.uniform3fv(U('dl[0]'), lights.dl); gl.uniform3fv(U('dc[0]'), lights.dc); gl.uniform3fv(U('pp[0]'), lights.pp); gl.uniform3fv(U('pc[0]'), lights.pc);
     if (showGrid) drawLines(grid, [.35,.35,.35]);
     if (showAxes) axes.forEach(a => drawLines(a, a.color));
     for (const m of meshes) {
       if (within(m.node, x => !x.visible)) continue;
-      const [mc, met, rough, mo = 1, em = 0] = scene.mats[m.node.mat ?? 'plastic'], alpha = m.opacity ?? mo;
-      const world = worldOf(m.node), c = [world.slice(0,3), world.slice(4,7), world.slice(8,11)];
+      const [mc, met, rough, mo = 1, em = 0, tex, tile = 1] = scene.mats[m.node.mat ?? 'plastic'], alpha = m.opacity ?? mo;
+      const w3 = world(m.node), c = [w3.slice(0,3), w3.slice(4,7), w3.slice(8,11)];
+      if (!inView(vp, w3.slice(12, 15), m.r*Math.max(...c.map(v => Math.hypot(...v))))) continue;
+      const image = tex ? textureFor(tex) : null;
+      gl.uniform1f(U('ts'), image?.ready ? 1/(tile > 0 ? tile : 1) : 0);
+      if (image?.ready) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, image.handle); gl.activeTexture(gl.TEXTURE0); }
       gl.depthMask(alpha >= 1);
-      gl.uniformMatrix4fv(U('m'), false, world); gl.uniformMatrix3fv(U('nm'), false, [...cross(c[1],c[2]), ...cross(c[2],c[0]), ...cross(c[0],c[1])]); gl.uniform3fv(U('col'), rgb(m.node.color ?? mc));
+      gl.uniformMatrix4fv(U('m'), false, w3); gl.uniformMatrix3fv(U('nm'), false, [...cross(c[1],c[2]), ...cross(c[2],c[0]), ...cross(c[0],c[1])]); gl.uniform3fv(U('col'), rgb(m.node.color ?? mc));
       gl.uniform1f(U('met'), met); gl.uniform1f(U('rough'), rough); gl.uniform1f(U('alpha'), alpha); gl.uniform1f(U('emit'), m.node.hl || within(m.node, x => x === selected) ? Math.max(em, .5) : em);
       for (const [loc, b] of [[P, m.pos], [Nn, m.nor]]) { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0); }
       gl.drawArrays(m.wire ? gl.LINES : gl.TRIANGLES, 0, m.size);
@@ -1071,6 +1140,7 @@ function view(el, scene) {
   let loop = 0, last = 0, playing = true, onScreen = true;
   const animate = now => {
     loop = 0;
+    if (last && !set.quality) { average += (Math.min(200, now - last) - average)*.05; if (++count > 60 && average > 40 && slow === 1) slow = .7; }
     const busy = runtime.step(Math.min(.1, (now - (last || now))/1000)); last = now; draw();
     if (busy) wake(); else last = 0;
   };
@@ -1210,7 +1280,7 @@ async function load({ container, source, code, read: reader }) {
     throw error;
   }
 }
-const SixD = { schema:SCHEMA, version:'1.0.0-alpha.29', load, parse, build, resolve, createRuntime, SixDError, packLights, lightMatrix, bounds, toLocal, packProject, openProject, toOBJ };
+const SixD = { worldCache, inView, TEXTURES, schema:SCHEMA, version:'1.0.0-alpha.30', load, parse, build, resolve, createRuntime, SixDError, packLights, lightMatrix, bounds, toLocal, packProject, openProject, toOBJ };
 if (typeof module !== 'undefined') module.exports = SixD;
 root.SixD = SixD;
 if (root.document) {

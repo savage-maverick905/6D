@@ -50,12 +50,13 @@ textarea{flex:1;min-width:0;background:#171717;color:#F2F2F2;resize:none;white-s
 <script src="../6d-engine.js"></script>
 <script src="../6d-physics.js"></script>
 <script src="edit.js"></script>
+<script src="log.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const NEW = { '6ds': '<scene name="Untitled">\n  <box id="box1" color="#ED6627"/>\n</scene>\n', '6dm': '<model name="Untitled" version="1.0.0">\n  <box id="box1"/>\n</model>\n' };
 let files = { 'main.6ds': NEW['6ds'] }, current = 'main.6ds', selected = null, scene = null, run = 0, timer, db, history = {};
-const log = m => { $('log').textContent = (m + '\n\n' + $('log').textContent).slice(0, 4000); };
-for (const name of ['log', 'warn', 'error']) { const old = console[name].bind(console); console[name] = (...a) => { old(...a); log(a.join(' ')); }; }
+const log = (m, level = 'info', line) => Log.add(m, level, line);
+for (const name of ['log', 'warn', 'error']) { const old = console[name].bind(console); console[name] = (...a) => { old(...a); log(a.join(' '), name === 'log' ? 'info' : name); }; }
 
 const store = mode => db.transaction('p', mode).objectStore('p');
 const save = () => { try { store('readwrite').put({ files, current }, 'project'); } catch { log('Saving is unavailable here. Use Back up project.'); } };
@@ -126,10 +127,24 @@ function refresh(delay = 0) {
     try {
       const next = await SixD.load({ container: host, source: current, code: files[current], read: async path => { if (!Object.hasOwn(files, path)) throw new SixD.SixDError('E109', 'File is not in this project', path); return files[path]; } });
       if (id !== run) return next.destroy();
-      scene = next; section(); tools();
+      scene = next; section(); tools(); sliders();
+      scene.on('error', error => log(error.message, 'error', error.line));
       scene.on('click', part => { const root = tree(); (function seek(n) { if (n.attrs.id === part.id) { selected = n.at; panels(); } n.children.forEach(seek); })(root); });
-    } catch (error) { if (id === run) { log(error.message); gutter(error.line); } }
+    } catch (error) { if (id === run) { log(error.message, 'error', error.line); gutter(error.line); } }
   }, delay);
+}
+/* One slider for each <parameter> in the scene. */
+function sliders() {
+  let box = $('params');
+  if (!box) { box = document.createElement('div'); box.id = 'params'; }
+  box.replaceChildren(...scene.parameters.map(p => {
+    const label = document.createElement('label'), input = document.createElement('input'), out = document.createElement('output');
+    Object.assign(input, { type: 'range', min: p.min ?? 0, max: p.max ?? 100, step: p.step ?? 1 }); input.value = p.value ?? 0;
+    const text = () => out.textContent = input.value + (p.unit ? ' ' + p.unit : '');
+    input.oninput = () => { scene.setParameter(p.id, +input.value); text(); }; text();
+    label.append(p.label ?? p.id, input, out); return label;
+  }));
+  $('view').parentElement.append(box);
 }
 const section = () => scene?.setSection($('cutAxis').value || null, +$('cutAt').value);
 $('cutAxis').onchange = $('cutAt').oninput = section;

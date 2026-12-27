@@ -21,7 +21,8 @@
   const stage = el('div'); stage.id = 'stage';
   stage.append($('view'), el('div', 'shelf top', $('add'), $('viewPick')), el('div', 'shelf tools', ...['undo', 'redo', 'duplicate', 'delete', 'focus', 'measure'].map(tool)), el('div', 'shelf play', ...['play', 'pause', 'reset'].map(tool)));
   const editor = el('div', '', el('div', 'tab', files), $('code')); editor.id = 'editor';
-  const status = el('div', 'status', $('log'), el('span', '', '6DL'));
+  const summary = el('button', '', 'Ready'); summary.id = 'logSummary'; summary.onclick = () => $('log').classList.toggle('open');
+  const status = el('div', 'status', summary, el('span', '', '6DL'), $('log'));
   main.replaceChildren(stage, $('tree'), editor, $('props'));
   bar.remove(); main.after(status);
   const tabs = el('nav'); tabs.id = 'tabs'; tabs.setAttribute('aria-label', 'Panels');
@@ -44,4 +45,5 @@
   });
   for (const id of ['tree', 'props']) watch.observe($(id), { childList:true });
   $('grid').checked = true;
+  Log.draw();
 }

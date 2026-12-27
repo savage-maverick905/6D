@@ -1,4 +1,9 @@
 # Changelog
+
+## 1.0.0-alpha.30
+- Materials take `texture` (brick, wood, checker, metal, stone, or an image path or URL) and `scale` (metres per tile).
+- Faster drawing: one world matrix per node per frame, shared buffers for identical shapes, off-screen shapes skipped, lower resolution when frames are slow (only if the scene sets no quality).
+- Studio: new log panel with filters, copy and jump to line; parameter sliders; refreshed look.
 ## 1.0.0-alpha.7
 Core renderer, 6DL parser and scripting, imports and instances, animation, Studio, Academy lessons 1-13, parts and parameters, optional physics, procedural shapes.
 

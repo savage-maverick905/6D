@@ -51,3 +51,27 @@ main{grid-template:minmax(0,3fr) minmax(0,2fr)/minmax(0,1fr) 280px;gap:2px}
 main>*{visibility:visible}
 #stage{grid-area:1/1}#editor{grid-area:2/1}#tree{grid-area:1/2}#props{grid-area:2/2}
 }
+/* alpha.30: softer surfaces, log drawer, parameter sliders */
+body{background:#101218!important}
+header,.tab,#tabs{background:#151821;border-color:#262b38}
+header strong{letter-spacing:.04em}
+button,select,.open{background:#232836;border-color:#323949!important;border-radius:8px!important}
+button:hover,select:hover{background:#2e3547}
+#run{border-radius:999px!important;padding:3px 16px;box-shadow:0 2px 12px #ed662766}
+main{background:#0b0d12}main>*{background:#171a23}
+#stage{background:radial-gradient(circle at 50% 40%,#2a3142,#12141b)}
+.shelf{background:#0b0d12aa;border-radius:12px;backdrop-filter:blur(8px)}.shelf.top{background:none;backdrop-filter:none}
+.shelf button{background:#222736ee;border-radius:9px!important}
+#tree::before,#props::before{background:#1d2130}
+.status{overflow:visible;background:#151821;color:#cfd5e3;border-top:2px solid var(--hot);padding:3px 8px}
+#logSummary{flex:1;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:none;border:0!important}
+#logSummary.bad{color:#ff8b7a}
+#log{display:none;position:fixed;left:8px;right:8px;bottom:calc(92px + env(safe-area-inset-bottom));max-height:45vh;overflow:auto;z-index:30;background:#171a23;color:#dde2ee;border:1px solid #323949;border-radius:12px;padding:0;box-shadow:0 12px 40px #000c}
+#log.open{display:block}
+.log-bar{position:sticky;top:0;display:flex;gap:4px;padding:6px;background:#1d2130}.log-bar button.on{border-color:var(--hot)!important;color:var(--hot)}
+.log-row{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-left:3px solid #4a90d9;border-bottom:1px solid #262b38;font-weight:400;white-space:pre-wrap;overflow-wrap:anywhere}
+.log-row.error{border-left-color:#ff5d4d;background:#2a1a1d}.log-row.warn{border-left-color:#ffc24d}.log-row small{color:#8d96aa}
+#params{position:absolute;left:8px;right:8px;bottom:62px;z-index:2;display:flex;flex-direction:column;gap:4px;pointer-events:none}
+#params label{pointer-events:auto;align-self:center;display:flex;align-items:center;gap:8px;max-width:100%;padding:4px 12px;background:#0b0d12cc;border-radius:999px}
+#params input{width:130px;accent-color:var(--hot)}
+@media(min-width:900px){#log{bottom:34px;left:auto;width:520px}}

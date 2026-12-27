@@ -169,3 +169,8 @@ id, position, rotation, scale, visible, label, description, explode, draggable, 
 ## <union>
 
 id, position, rotation, scale, visible, label, description, explode, draggable, color, material, opacity, wireframe
+
+## Textures (alpha.30)
+`<material id="wall" color="#c4553a" texture="brick" scale="1"/>`
+
+Built in: brick, wood, checker, metal, stone. Any other value is loaded as an image path (relative to the page), URL or data URL. The image is tinted by `color` and projected from three sides, so no UVs are needed. `scale` is the size of one tile in metres. Images are resized to 512 × 512.

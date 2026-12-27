@@ -1,0 +1,69 @@
+<scene>
+  <camera position="5 2.2 4.6" target="0 0.65 0" fov="36"/>
+  <material id="paint" color="#a3121c" metallic="0.65" roughness="0.18"/>
+  <material id="glass" color="#8fb8d0" opacity="0.28" roughness="0.05"/>
+  <material id="black" color="#101113" roughness="0.55"/>
+  <material id="leather" color="#c2a37e" roughness="0.8"/>
+
+  <subtract>
+    <loft material="paint" steps="6" segments="40" sections="-2.25 1.45 0.42 0.82 3, -2.05 1.8 0.3 0.96 3.5, -1.4 1.94 0.26 1 4, -0.5 1.86 0.24 0.94 4, 0.6 1.86 0.24 0.93 4, 1.4 1.92 0.26 0.88 3.5, 2.05 1.72 0.28 0.72 3, 2.32 1.25 0.34 0.56 2.6"/>
+    <box material="black" position="-0.15 0.95 0" width="1.85" height="1" depth="1.56"/>
+    <repeat count="2" offset="2.8 0 0">
+      <cylinder material="black" position="-1.4 0.38 -0.92" rotation="90 0 0" radius="0.45" height="0.6"/>
+      <cylinder material="black" position="-1.4 0.38 0.92" rotation="90 0 0" radius="0.45" height="0.6"/>
+    </repeat>
+  </subtract>
+
+  <!-- glasshouse and roof -->
+  <loft material="glass" steps="6" segments="36" sections="-1.55 1.4 0.93 0.99 3, -0.75 1.46 0.92 1.36 3.5, -0.15 1.46 0.92 1.42 3.5, 0.3 1.46 0.92 1.37 3.5, 1.05 1.56 0.9 0.95 3"/>
+  <loft material="paint" steps="6" segments="32" sections="-0.85 1.1 1.31 1.36 3, -0.4 1.22 1.38 1.44 3, 0 1.22 1.39 1.445 3, 0.35 1.12 1.33 1.39 3"/>
+
+  <!-- interior -->
+  <plane position="-0.15 0.46 0" width="1.8" depth="1.5" material="black"/>
+  <repeat count="2" offset="0 0 0.74">
+    <group position="-0.35 0.47 -0.37">
+      <box position="0 0.1 0" width="0.52" height="0.16" depth="0.5" material="leather"/>
+      <box position="-0.3 0.42 0" rotation="0 0 16" width="0.14" height="0.66" depth="0.48" material="leather"/>
+      <capsule position="-0.42 0.81 0" rotation="90 0 0" radius="0.075" height="0.14" material="leather"/>
+    </group>
+  </repeat>
+  <box position="0.65 0.82 0" width="0.34" height="0.2" depth="1.54" material="black"/>
+  <box position="0.47 0.9 0" width="0.02" height="0.13" depth="0.32" material="emissive" color="#3fd0ff"/>
+  <box position="0.05 0.6 0" width="1.1" height="0.24" depth="0.2" material="black"/>
+  <torus position="0.36 0.9 -0.37" rotation="0 0 72" radius="0.16" tube="0.024" material="black"/>
+
+  <!-- wheels -->
+  <repeat count="2" offset="2.8 0 0">
+    <repeat count="2" offset="0 0 1.72">
+      <group position="-1.4 0.38 -0.86" rotation="90 0 0">
+        <torus radius="0.28" tube="0.105" scale="1 1.25 1" material="rubber"/>
+        <cylinder radius="0.225" height="0.14" material="black"/>
+        <torus radius="0.22" tube="0.018" scale="1 4.5 1" material="aluminium"/>
+        <box width="0.43" height="0.19" depth="0.035" material="aluminium"/>
+        <box rotation="0 36 0" width="0.43" height="0.19" depth="0.035" material="aluminium"/>
+        <box rotation="0 72 0" width="0.43" height="0.19" depth="0.035" material="aluminium"/>
+        <box rotation="0 108 0" width="0.43" height="0.19" depth="0.035" material="aluminium"/>
+        <box rotation="0 144 0" width="0.43" height="0.19" depth="0.035" material="aluminium"/>
+        <cylinder radius="0.06" height="0.21" material="paint"/>
+      </group>
+    </repeat>
+  </repeat>
+
+  <!-- lights, grille, mirrors, trim -->
+  <repeat count="2" offset="0 0 1.04">
+    <sphere position="2.17 0.6 -0.52" scale="0.6 0.35 1.6" radius="0.12" material="emissive" color="#f4f8ff"/>
+    <box position="-2.22 0.76 -0.52" width="0.06" height="0.07" depth="0.36" material="emissive" color="#ff1a1a"/>
+    <tube position="-2.2 0.42 -0.45" rotation="0 0 90" radius="0.075" height="0.16" material="aluminium"/>
+  </repeat>
+  <box position="2.29 0.43 0" width="0.07" height="0.13" depth="0.75" material="black"/>
+  <box position="2.2 0.3 0" width="0.3" height="0.04" depth="1.4" material="black"/>
+  <box position="-2.1 1 0" width="0.22" height="0.035" depth="1.5" material="black"/>
+  <repeat count="2" offset="0 0 2.06">
+    <sphere position="0.72 1.02 -1.03" scale="0.8 0.7 1.3" radius="0.09" material="paint"/>
+    <box position="0.72 0.98 -0.93" width="0.05" height="0.03" depth="0.16" material="black"/>
+  </repeat>
+  <repeat count="2" offset="0 0 1.86">
+    <box position="0 0.29 -0.93" width="1.8" height="0.07" depth="0.08" material="black"/>
+    <box position="-0.35 0.82 -0.935" width="0.16" height="0.025" depth="0.015" material="aluminium"/>
+  </repeat>
+</scene>

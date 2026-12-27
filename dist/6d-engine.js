@@ -10,7 +10,7 @@ const NODE = 'id:s position:v rotation:v scale:v visible:b label:s description:s
 const MESH = NODE + ' color:c material:s opacity:n wireframe:b segments:i ';
 const GEOMETRY = { loft:'sections:l points:l ring:i steps:n', surface:'x:s y:s z:s u:l v:l usteps:i vsteps:i', extrude:'points:l holes:s height:p', lathe:'points:l', mesh:'vertices:l faces:l', box:'width:p height:p depth:p size:v', sphere:'radius:p', cylinder:'radius:p height:p', cone:'radius:p height:p', torus:'radius:p tube:p', plane:'width:p depth:p', circle:'radius:p', capsule:'radius:p height:p', ring:'radius:p inner:p', pyramid:'radius:p height:p', prism:'radius:p height:p sides:i', tube:'radius:p inner:p height:p', gear:'teeth:i radius:p thickness:p hole-radius:p tooth-depth:p' };
 const SCHEMA = { scene:attrs('name:s version:s background:c id:s class:s style:s grid:b axes:b selectable:b quality:s'), model:attrs('name:s version:s'), group:attrs(NODE), camera:attrs('position:v target:s fov:p projection:s'), light:attrs('type:s intensity:n color:c position:v direction:v angle:p softness:n shadow:b'), material:attrs('id:s color:c metallic:n roughness:n opacity:n emissive:n'), script:{} };
-Object.assign(SCHEMA, { import:attrs('src:s as:s'), instance:attrs(NODE + ' model:s'), physics:attrs('gravity:n ground:n'), body:attrs('spin:v torque:v hinge:v axis:s target:s mass:p velocity:v bounce:n friction:n fixed:b collider:s'), spring:attrs('a:s b:s stiffness:n damping:n length:n'), repeat:attrs('count:n offset:v rotate:v'), part:attrs(NODE), parameter:attrs('id:s label:s type:s min:n max:n value:n step:n unit:s'), animation:attrs('id:s target:s property:s from:n to:n keys:s duration:s loop:b easing:s autoplay:b delay:s') });
+Object.assign(SCHEMA, { joint:attrs('a:s b:s'), step:attrs('id:s label:s description:s target:s'), question:attrs('id:s text:s options:s answer:s'), import:attrs('src:s as:s'), instance:attrs(NODE + ' model:s'), physics:attrs('gravity:n ground:n'), body:attrs('spin:v torque:v hinge:v axis:s target:s mass:p velocity:v bounce:n friction:n fixed:b collider:s'), spring:attrs('a:s b:s stiffness:n damping:n length:n'), repeat:attrs('count:n offset:v rotate:v'), part:attrs(NODE), parameter:attrs('id:s label:s type:s min:n max:n value:n step:n unit:s'), animation:attrs('id:s target:s property:s from:n to:n keys:s duration:s loop:b easing:s autoplay:b delay:s') });
 const BOOLEANS = ['union','subtract','intersect'];
 for (const k of BOOLEANS) SCHEMA[k] = attrs(NODE + ' color:c material:s opacity:n wireframe:b');
 for (const k in GEOMETRY) SCHEMA[k] = attrs(MESH + GEOMETRY[k]);
@@ -437,7 +437,7 @@ const norm = a => { const l = Math.hypot(...a) || 1; return a.map(v => v/l); };
 const rgb = h => { if (h.length === 4) h = '#' + [...h.slice(1)].map(c => c+c).join(''); return [1,3,5].map(k => parseInt(h.slice(k, k+2), 16)/255); };
 
 function build(tree, file = 'inline') {
-  const mats = { ...MATERIALS }, meshes = [], lights = [], nodes = new Map(), anims = [], scripts = [], params = [], bodies = [], springs = []; let camera = {}, physics = {};
+  const mats = { ...MATERIALS }, meshes = [], lights = [], nodes = new Map(), anims = [], scripts = [], params = [], bodies = [], steps = [], questions = [], springs = [], joints = []; let camera = {}, physics = {};
   let total = 0;
   const defaults = tree.tag === 'model' ? parameterValues(tree) : new Map();
   (function walk(n, parent, suffix = '') {
@@ -458,6 +458,13 @@ function build(tree, file = 'inline') {
     else if (n.tag === 'script') scripts.push(n);
     else if (n.tag === 'physics') physics = a;
     else if (n.tag === 'body') bodies.push(a);
+    else if (n.tag === 'step') steps.push({ label:a.label ?? `Step ${steps.length + 1}`, description:a.description ?? '', target:a.target });
+    else if (n.tag === 'question') {
+      const options = (a.options ?? '').split('|').map(s => s.trim()).filter(Boolean);
+      if (!a.text || options.length < 2 || !options.includes(a.answer)) throw new SixDError('E104', 'A question needs text, two or more options split by |, and an answer that is one of them', file);
+      questions.push({ text:a.text, options, answer:a.answer });
+    }
+    else if (n.tag === 'joint') joints.push(a);
     else if (n.tag === 'spring') springs.push(a);
     else if (n.tag === 'animation') anims.push(a);
     else if (n.tag === 'parameter') params.push({ id:a.id, label:a.label ?? a.id, min:a.min ?? 0, max:a.max ?? 100, value:a.value ?? a.min ?? 0, step:a.step ?? 1, unit:a.unit ?? '' });
@@ -485,7 +492,7 @@ function build(tree, file = 'inline') {
     target = nodes.has(camera.target) ? worldOf(nodes.get(camera.target)).slice(12, 15) : convert('v', camera.target);
     if (!target) throw new SixDError('E107', `Camera target not found: ${camera.target}`, file);
   }
-  return { meshes, lights, camera, target, mats, nodes, anims, scripts, params, bodies, springs, physics, file, settings:tree.attrs, background:tree.attrs.background ?? '#1E1E1E' };
+  return { meshes, lights, camera, target, mats, nodes, anims, scripts, params, bodies, steps, questions, springs, joints, physics, file, settings:tree.attrs, background:tree.attrs.background ?? '#1E1E1E' };
 }
 const worldOf = n => n ? mul(worldOf(n.parent), transform(n.pos.map((v, i) => v + n.ex*(n.attrs.explode?.[i] ?? 0)), n.rot, n.scl)) : transform();
 const within = (n, test) => !!n && (test(n) || within(n.parent, test));
@@ -538,6 +545,27 @@ function openProject(text) {
   return { main:p.main, read:async path => { if (!Object.hasOwn(p.files, path)) throw new SixDError('E109', 'File is not in the project', path); return p.files[path]; } };
 }
 /* Wavefront OBJ of the visible shapes, as currently posed. */
+/* World bounding box of a node and its children: size in metres; with a second id, the distance between box centres. */
+function measure(scene, a, b) {
+  const box = id => {
+    const node = scene.nodes.get(id), min = [Infinity,Infinity,Infinity], max = [-Infinity,-Infinity,-Infinity];
+    if (!node) throw new SixDError('E107', `No object with id "${id}"`, scene.file);
+    for (const m of scene.meshes) {
+      let n = m.node; while (n && n !== node) n = n.parent;
+      if (!n) continue;
+      const w = worldOf(m.node), { pos } = m.data;
+      for (let i = 0; i < pos.length; i += 3) for (let k = 0; k < 3; k++) {
+        const v = w[k]*pos[i] + w[4+k]*pos[i+1] + w[8+k]*pos[i+2] + w[12+k];
+        min[k] = Math.min(min[k], v); max[k] = Math.max(max[k], v);
+      }
+    }
+    if (min[0] === Infinity) throw new SixDError('E107', `"${id}" has no geometry to measure`, scene.file);
+    return { size:max.map((v, i) => v - min[i]), center:max.map((v, i) => (v + min[i])/2) };
+  };
+  const first = box(a);
+  if (b === undefined) return first;
+  return { ...first, distance:Math.hypot(...box(b).center.map((v, i) => v - first.center[i])) };
+}
 function toOBJ(scene) {
   const out = ['# 6D Engine export']; let n = 1;
   scene.meshes.forEach((m, index) => {
@@ -557,7 +585,7 @@ async function resolve(tree, file, read, stack = [file], cache = new Map()) {
     const a = fill(n, values, used);
     if (a.id && n.tag !== 'material') a.id = `${p}.${a.id}`;
     if (n.tag === 'animation' || n.tag === 'body') a.target = `${p}.${a.target}`;
-    if (n.tag === 'spring') { a.a = `${p}.${a.a}`; a.b = `${p}.${a.b}`; }
+    if (n.tag === 'spring' || n.tag === 'joint') { a.a = `${p}.${a.a}`; a.b = `${p}.${a.b}`; }
     const copy = { ...n, attrs:a, templates:undefined, children:n.children.map(c => clone(c, p, values, used)) };
     if (n.tag === 'script') copy.prefix = n.prefix ? `${p}.${n.prefix}` : p;
     return copy;
@@ -737,6 +765,7 @@ function createRuntime(scene) {
   const each = (node, fn) => { fn(node); for (const n of [...scene.meshes.map(m => m.node), ...scene.nodes.values()]) if (n !== node && within(n, x => x === node)) fn(n); };
   const nums = a => { if (a.some(v => !Number.isFinite(v))) throw new SixDError('E104', 'Expected numbers', scene.file); return a; };
   const api = n => ({
+    applyTorque:(...v) => { const b = sim?.body(n); if (!b?.w) throw new SixDError('E107', `${n.id} cannot rotate. Give its body spin="0 0 0" first`, scene.file); const t = nums(v); b.t = b.t.map((x, i) => x + t[i]); },
     applyForce:(...v) => force(n, 'f', v), setVelocity:(...v) => force(n, 'v', v),
     move:(x,y,z) => { n.pos = nums([n.pos[0]+x, n.pos[1]+y, n.pos[2]+z]); }, rotate:(x,y,z) => { n.rot = nums([n.rot[0]+x, n.rot[1]+y, n.rot[2]+z]); },
     setPosition:(...v) => { n.pos = nums(v); }, setRotation:(...v) => { n.rot = nums(v); }, setScale:(...v) => { n.scl = nums(v); },
@@ -836,6 +865,13 @@ function createRuntime(scene) {
       if (node && event === 'click') (listeners.click ?? []).forEach(f => f({ id:node.id, label:node.attrs.label, description:node.attrs.description })); scripts.forEach(s => s.fire(event, node)); },
     has:event => scripts.some(s => s.has(event)),
     on(name, fn) { (listeners[name] ??= []).push(fn); }, emit,
+    showStep(i) {
+      const step = scene.steps[i], node = step?.target === undefined ? null : scene.nodes.get(step.target);
+      if (!step || (step.target !== undefined && !node)) throw new SixDError('E107', `Step ${i + 1} or its target does not exist`, scene.file);
+      for (const n of scene.nodes.values()) n.hl = false;
+      if (node) for (const n of scene.nodes.values()) { let p = n; while (p && p !== node) p = p.parent; if (p) n.hl = true; }
+      return step;
+    },
     reset() { for (const [n, v] of initial) { [n.pos, n.rot, n.scl] = v.slice(0,3).map(x => [...x]); [n.visible, n.color, n.mat] = v.slice(3); n.hl = false; n.ex = 0; } start(); }
   };
 }
@@ -888,12 +924,12 @@ precision highp float;
 #else
 precision mediump float;
 #endif
-varying vec3 N,W;uniform vec3 col,eye,amb,dl[2],dc[2],pp[2],pc[2];uniform float met,rough,alpha,emit;
+uniform vec4 cut;varying vec3 N,W;uniform vec3 col,eye,amb,dl[2],dc[2],pp[2],pc[2];uniform float met,rough,alpha,emit;
 uniform vec3 sp[2],sd[2],sc[2];uniform vec2 sa[2];uniform mat4 lvp;uniform sampler2D sm;uniform float sk;
 float shadow(){vec4 q=lvp*vec4(W,1.);vec3 c=q.xyz/q.w*.5+.5;if(q.w<=0.||c.x<0.||c.x>1.||c.y<0.||c.y>1.||c.z>1.)return 1.;float s=0.;
 for(int x=-1;x<=1;x++){for(int y=-1;y<=1;y++){float d=dot(texture2D(sm,c.xy+vec2(x,y)/1024.),vec4(1.,1./255.,1./65025.,1./16581375.));s+=c.z-.004>d?0.:1.;}}return s/9.;}
 vec3 lit(vec3 L,vec3 c,vec3 n,vec3 v){float d=max(dot(n,L),0.);float s=pow(max(dot(n,normalize(L+v)),0.),mix(90.,4.,rough));return c*(col*d*(1.-met*.4)+mix(vec3(1.),col,met)*s*(1.-rough));}
-void main(){vec3 v=normalize(eye-W),n=normalize(N);if(dot(n,v)<0.)n=-n;vec3 o=col*amb;
+void main(){if(dot(W,cut.xyz)>cut.w)discard;vec3 v=normalize(eye-W),n=normalize(N);if(dot(n,v)<0.)n=-n;vec3 o=col*amb;
 float lightShadow=sk<0.?1.:shadow();
 for(int i=0;i<2;i++){float k=float(i);o+=lit(dl[i],dc[i],n,v)*(sk==k?lightShadow:1.)+lit(normalize(pp[i]-W),pc[i],n,v);
 vec3 L=normalize(sp[i]-W);o+=lit(L,sc[i],n,v)*smoothstep(sa[i].x,sa[i].y,dot(-L,sd[i]))*(sk==k+2.?lightShadow:1.);}gl_FragColor=vec4(mix(o,col,emit),alpha);}`;
@@ -1012,7 +1048,7 @@ function view(el, scene) {
     gl.uniform3fv(U('sp[0]'), lights.sp); gl.uniform3fv(U('sd[0]'), lights.sd); gl.uniform3fv(U('sc[0]'), lights.sc); gl.uniform2fv(U('sa[0]'), lights.sa);
     gl.viewport(0, 0, w, h); gl.clearColor(...rgb(scene.background), 1); gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.uniformMatrix4fv(U('vp'), false, mul(Pm, V)); gl.uniform3fv(U('eye'), eye); gl.uniform3fv(U('amb'), lights.amb);
+    gl.uniformMatrix4fv(U('vp'), false, mul(Pm, V)); gl.uniform4fv(U('cut'), cut); gl.uniform3fv(U('eye'), eye); gl.uniform3fv(U('amb'), lights.amb);
     gl.uniform3fv(U('dl[0]'), lights.dl); gl.uniform3fv(U('dc[0]'), lights.dc); gl.uniform3fv(U('pp[0]'), lights.pp); gl.uniform3fv(U('pc[0]'), lights.pc);
     if (showGrid) drawLines(grid, [.35,.35,.35]);
     if (showAxes) axes.forEach(a => drawLines(a, a.color));
@@ -1027,6 +1063,7 @@ function view(el, scene) {
       gl.drawArrays(m.wire ? gl.LINES : gl.TRIANGLES, 0, m.size);
     }
   };
+  let cut = [0,0,0,1];
   const render = () => { frame = frame || requestAnimationFrame(draw); };
   const orbit = (x, y) => { s.yaw += x; s.pitch = Math.max(-1.57, Math.min(1.57, s.pitch + y)); render(); };
   const zoom = f => { s.dist = Math.max(.5, Math.min(500, s.dist*f)); render(); };
@@ -1120,6 +1157,19 @@ function view(el, scene) {
     select(id) { select(id == null ? null : find(id)); },
     onSelect(fn) { picked.push(fn); },
     focus(id) { focus(id == null ? selected : find(id)); },
+    steps:scene.steps,
+    questions:scene.questions.map(({ text, options }) => ({ text, options })),
+    showStep(i) { const step = runtime.showStep(i); render(); return step; },
+    answer(i, choice) { return scene.questions[i]?.answer === choice; },
+    measure(a, b) { return measure(scene, a, b); },
+    setSection(axis, offset = 0) {
+      if (axis == null) cut = [0,0,0,1];
+      else {
+        if (!['x','y','z'].includes(axis) || !Number.isFinite(offset)) throw new SixDError('E104', 'section needs axis x, y or z and a number', 'scene');
+        cut = [+(axis === 'x'), +(axis === 'y'), +(axis === 'z'), offset];
+      }
+      render();
+    },
     setGrid(v) { showGrid = !!v; render(); },
     setAxes(v) { showAxes = !!v; render(); },
     setQuality(q) { if (!Object.hasOwn(QUALITY, q)) throw new SixDError('E104', 'quality must be low, medium or high', 'scene'); quality = QUALITY[q]; render(); },

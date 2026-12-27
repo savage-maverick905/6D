@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>6D guided lesson</title>
+<style>body{background:#1E1E1E;color:#F2F2F2;font:16px/1.5 system-ui,sans-serif;max-width:720px;margin:auto;padding:12px}#view{height:45vh}button{margin:4px 4px 0 0;padding:8px 12px}input{width:100%}</style>
+<div id="view"></div>
+<p id="info" aria-live="polite"></p><div id="steps"></div>
+<p><label>Cross-section <input id="cut" type="range" min="-1.2" max="1.2" step="0.05" value="1.2"></label></p>
+<p id="size"></p><div id="quiz"></div>
+<textarea hidden id="source">
+<scene>
+  <camera position="3 2.4 4" target="0 0.5 0"/>
+  <group id="wheel" position="0 0.6 0" rotation="90 0 0">
+    <torus id="tyre" radius="0.45" tube="0.15" material="rubber"/>
+    <cylinder id="hub" radius="0.32" height="0.2" material="aluminium"/>
+  </group>
+  <step label="Tyre" description="The rubber ring grips the road." target="tyre"/>
+  <step label="Hub" description="The metal disc carries the tyre." target="hub"/>
+  <question text="Which part touches the road?" options="Hub|Tyre" answer="Tyre"/>
+</scene>
+</textarea>
+<script src="../6d-engine.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const add = (tag, text, parent) => { const e = document.createElement(tag); e.textContent = text; parent.append(e); return e; };
+SixD.load({ container: '#view', code: $('source').value.trim() }).then(viewer => {
+  viewer.steps.forEach((s, i) => { add('button', `${i + 1}. ${s.label}`, $('steps')).onclick = () => { $('info').textContent = viewer.showStep(i).description; }; });
+  viewer.questions.forEach((q, i) => {
+    add('p', q.text, $('quiz'));
+    const buttons = q.options.map(o => [o, add('button', o, $('quiz'))]), result = add('p', '', $('quiz'));
+    for (const [o, b] of buttons) b.onclick = () => { result.textContent = viewer.answer(i, o) ? 'Correct.' : 'Not yet. Try again.'; };
+  });
+  $('cut').oninput = e => viewer.setSection(+e.target.value >= 1.2 ? null : 'z', +e.target.value);
+  $('size').textContent = `Wheel diameter: ${viewer.measure('wheel').size[0].toFixed(2)} m`;
+}).catch(e => { $('info').textContent = e.message; });
+</script>
+</html>

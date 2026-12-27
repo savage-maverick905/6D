@@ -19,7 +19,7 @@ function physics(scene, onCollision) {
     const body = { node, half, sphere:a.collider ? a.collider === 'sphere' : node.type === 'sphere', inv:a.fixed ? 0 : 1/(a.mass ?? 1), v:a.fixed ? [0,0,0] : [...a.velocity ?? [0,0,0]], f:[0,0,0], bounce:a.bounce ?? .5, friction:a.friction ?? .3 };
     if (!a.fixed && (a.spin || a.torque || a.hinge)) {
       const m = a.mass ?? 1, sq = half.map(h => h*h);
-      Object.assign(body, { m, w:(a.spin ?? [0,0,0]).map(v => v*Math.PI/180), torque:a.torque ?? [0,0,0], I:body.sphere ? .4*m*sq[0] : 2*m*(sq[0]+sq[1]+sq[2])/9 });
+      Object.assign(body, { m, w:(a.spin ?? [0,0,0]).map(v => v*Math.PI/180), torque:a.torque ?? [0,0,0], t:[0,0,0], I:body.sphere ? .4*m*sq[0] : 2*m*(sq[0]+sq[1]+sq[2])/9 });
       if (a.hinge) {
         const k = 'xyz'.indexOf(a.axis ?? 'z');
         if (k < 0 || (a.axis ?? 'z').length !== 1) throw new Error('A hinge axis must be x, y or z');
@@ -35,6 +35,26 @@ function physics(scene, onCollision) {
     if (!a || !b) throw new Error('A spring must join two bodies');
     return { a, b, k:s.stiffness ?? 20, c:s.damping ?? .5, length:s.length ?? Math.hypot(...a.node.pos.map((v, i) => v - b.node.pos[i])) };
   });
+  /* A fixed joint keeps the starting offset between two bodies. Neither may rotate. */
+  const joints = (scene.joints ?? []).map(j => {
+    const a = byId.get(j.a), b = byId.get(j.b);
+    if (!a || !b || a === b || a.w || b.w) throw new Error('A joint must join two different bodies that do not spin or hinge');
+    return { a, b, rest:b.node.pos.map((v, i) => v - a.node.pos[i]) };
+  });
+  const joined = (x, y) => joints.some(j => (j.a === x && j.b === y) || (j.a === y && j.b === x));
+  function weld() {
+    for (const { a, b, rest } of joints) {
+      const total = a.inv + b.inv;
+      if (!total) continue;
+      const off = b.node.pos.map((v, i) => v - a.node.pos[i] - rest[i]);
+      /* Momentum-weighted shared velocity; a fixed body holds the pair still. */
+      const v = a.v.map((x, i) => !a.inv || !b.inv ? 0 : (x*b.inv + b.v[i]*a.inv)/total);
+      a.node.pos = a.node.pos.map((x, i) => x + off[i]*a.inv/total);
+      b.node.pos = b.node.pos.map((x, i) => x - off[i]*b.inv/total);
+      if (a.inv) a.v = [...v];
+      if (b.inv) b.v = [...v];
+    }
+  }
   /* Normal from b to a and overlap depth, or null when apart. */
   function contact(a, b) {
     if (!a.sphere && b.sphere) { const c = contact(b, a); return c && [c[0].map(v => -v), c[1]]; }
@@ -51,10 +71,11 @@ function physics(scene, onCollision) {
   }
   function rotate(b, H) {
     if (b.seen !== b.node.rot) b.R = columns(b.node.rot);
-    let net = b.torque;
+    const applied = b.torque.map((v, i) => v + b.t[i]);
+    let net = applied;
     if (b.hinge) {
       const r = b.node.pos.map((v, i) => v - b.hinge[i]), pull = cross(r, b.f.map((v, i) => v + (i === 1 ? b.m*gravity : 0)));
-      net = b.e.map(v => v*dot(b.e, pull.map((p, i) => p + b.torque[i])));
+      net = b.e.map(v => v*dot(b.e, pull.map((p, i) => p + applied[i])));
     }
     b.w = b.w.map((v, i) => v + net[i]/b.I*H);
     const speed = Math.hypot(...b.w);
@@ -84,7 +105,7 @@ function physics(scene, onCollision) {
       }
     }
     for (let i = 0; i < bodies.length; i++) for (let j = i+1; j < bodies.length; j++) {
-      const a = bodies[i], b = bodies[j], total = a.inv + b.inv, c = total && contact(a, b);
+      const a = bodies[i], b = bodies[j], total = a.inv + b.inv, c = total && !joined(a, b) && contact(a, b);
       if (!c) continue;
       const [n, depth] = c, vn = n.reduce((t, v, k) => t + v*(a.v[k] - b.v[k]), 0);
       const push = vn < 0 ? -(1 + (vn < -.2 ? Math.min(a.bounce, b.bounce) : 0))*vn/total : 0;
@@ -94,11 +115,13 @@ function physics(scene, onCollision) {
       }
       if (vn < -1) { onCollision(a.node); onCollision(b.node); }
     }
+    /* Repeat so chains of joints settle. */
+    for (let i = 0; i < 8; i++) weld();
   }
   return {
     step(dt) {
       const n = Math.ceil(dt*120); for (let i = 0; i < n; i++) substep(dt/n);
-      for (const b of bodies) b.f = [0,0,0];
+      for (const b of bodies) { b.f = [0,0,0]; if (b.t) b.t = [0,0,0]; }
       return bodies.some(b => Math.hypot(...b.v) > .01 || b.busy) || springs.length > 0;
     },
     body(node) { return bodies.find(b => b.node === node); }

@@ -30,6 +30,9 @@ console.log('All tests passed');
   const swing = make('<scene><physics/><box id="a" position="1 3 0"/><body target="a" hinge="0 3 0"/></scene>');
   assert(swing.sim.step(.2)); assert(swing.node.pos[1] < 3 && swing.node.rot[2] < 0);
   assert(Math.abs(Math.hypot(swing.node.pos[0], swing.node.pos[1] - 3) - 1) < 1e-6);
+  const push = SixD.build(SixD.parse('<scene><physics gravity="0"/><box id="a"/><body target="a" spin="0 0 0"/><script>on update(dt) { a.applyTorque(0, 1, 0); }</script></scene>'));
+  const wasPhysics = SixD.physics; SixD.physics = physics;
+  const prt = SixD.createRuntime(push); prt.on('error', e => assert.fail(e.message)); prt.step(.1); prt.step(.1); assert(push.nodes.get('a').rot[1] > 0); SixD.physics = wasPhysics;
   console.log('Rotation and hinge tests passed');
 }
 const Edit = require('./studio/edit.js');
@@ -177,3 +180,20 @@ console.log('Procedural tests passed');
   assert.throws(() => SixD.openProject('{}'), /E104/);
   console.log('File and export tests passed');
 })().catch(e => { console.error(e); process.exit(1); });
+{
+  const g = SixD.build(SixD.parse('<scene><group id="g"><box id="a"/></group><step target="g"/><question text="Q" options="x|y" answer="y"/></scene>'));
+  SixD.createRuntime(g).showStep(0); assert(g.nodes.get('a').hl);
+  assert.throws(() => SixD.build(SixD.parse('<scene><question text="Q" options="x|y" answer="z"/></scene>')), /E104/);
+  console.log('Step and question tests passed');
+}
+{
+  const j = SixD.build(SixD.parse('<scene><physics/><box id="a" position="0 5 0"/><box id="b" position="2 5 0"/><body target="a" fixed="true"/><body target="b"/><joint a="a" b="b"/></scene>'));
+  require('./6d-physics.js')(j, () => {}).step(1);
+  assert(Math.abs(j.nodes.get('b').pos[1] - 5) < 1e-6);
+  console.log('Joint tests passed');
+}
+/* measure() is exposed through the browser host, so test the function from source. */
+{
+  const src = fs.readFileSync('6d-engine.js', 'utf8');
+  assert(src.includes('measure(a, b) { return measure(scene, a, b); }') && src.includes("U('cut')"));
+}

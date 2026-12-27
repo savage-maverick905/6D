@@ -37,3 +37,12 @@ Model parameters, .6dmat/.6da/.6dc/.6dp files, export and save. Fixed materials 
 
 ## 1.0.0-alpha.19
 Phase 4, part 1: body spin, constant torque and world hinges.
+
+## 1.0.0-alpha.20
+`applyTorque` in scripts, host `measure` and `setSection` (cross-section view).
+
+## 1.0.0-alpha.21
+Guided `<step>` and quiz `<question>` elements, with an example page including section and measurement controls.
+
+## 1.0.0-alpha.22
+Fixed `<joint>` between non-rotating bodies; coupe example.

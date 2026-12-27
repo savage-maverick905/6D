@@ -28,3 +28,9 @@ Spot lights and shadows.
 
 ## 1.0.0-alpha.16
 Grid, axes, selection, focus, two-finger pan, quality presets, dragging and animation delay. Phase 2 complete.
+
+## 1.0.0-alpha.17
+Scripts in models, script control of instance animations, fix for imports when the source path starts with "../".
+
+## 1.0.0-alpha.18
+Model parameters, .6dmat/.6da/.6dc/.6dp files, export and save. Fixed materials defined inside models. Phase 3 complete.

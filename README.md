@@ -1,4 +1,4 @@
-# 6D Engine 1.0.0-alpha.16
+# 6D Engine 1.0.0-alpha.18
 
 Run: `python -m http.server`, then open http://localhost:8000. Test: `node test.js`.
 
@@ -85,6 +85,21 @@ Not yet: physics, cross-sections, measurement, guided steps, extrude, lathe, cus
 
 ## View tools and dragging
 On `<scene>`: `grid`, `axes`, `selectable` (click selects, double-click or F focuses), `quality="low|medium|high"` (low turns shadows off). `draggable="true"` lets a shape or group be dragged in the view plane; scripts get `on dragStart(id)`, `on drag(id)`, `on dragEnd(id)`. Animations take `delay="1s"` (applies once, before the first run). Two fingers pan and zoom. Host: select, onSelect, focus, setGrid, setAxes, setQuality. See examples/tools.html.
+
+## Scripts in models
+A `<script>` inside a `<model>` runs once per instance. It uses the model's own ids, and `self` is the instance. From the scene, `car1.spin.play()` controls the animation `spin` of instance `car1`.
+
+## Model parameters, file types and export
+Inside a `<model>`, attributes may use `{expressions}` of its `<parameter>` values, such as `size="{w} 1 {w/2}"`. Set them per instance with `params="w 3, h 2"`. `<instance>` attributes themselves cannot use `{}`.
+
+| File | Contents |
+|---|---|
+| `.6dmat` | `<materials>` of `<material>`, merged on import |
+| `.6da` | `<animations>` of `<animation>`, merged on import; targets are ids in the importing file |
+| `.6dc` | a component: a `<model>`, used with `<instance>` |
+| `.6dp` | a project: JSON made by `SixD.packProject(files, main)` |
+
+`.6dmat` and `.6da` imports need no `as`. After `const view = await SixD.load(...)`, use `view.export('obj' | '6d' | '6dp')` for text or `view.save('car.obj')` to download. `6d` is the original main source.
 
 ## Website and keys (Vercel)
 Set ADMIN_PASSWORD and SIGNING_SECRET (24+ characters each) and redeploy. Revoke with REVOKED_KEYS=id,id.

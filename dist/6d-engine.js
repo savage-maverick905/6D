@@ -1,4 +1,4 @@
-/* 6D Engine 1.0.0-alpha.16. MIT License. No dependencies. */
+/* 6D Engine 1.0.0-alpha.18. MIT License. No dependencies. */
 (function (root) {
 'use strict';
 const TAU = Math.PI * 2, RAD = Math.PI / 180;
@@ -14,6 +14,9 @@ Object.assign(SCHEMA, { import:attrs('src:s as:s'), instance:attrs(NODE + ' mode
 const BOOLEANS = ['union','subtract','intersect'];
 for (const k of BOOLEANS) SCHEMA[k] = attrs(NODE + ' color:c material:s opacity:n wireframe:b');
 for (const k in GEOMETRY) SCHEMA[k] = attrs(MESH + GEOMETRY[k]);
+
+SCHEMA.materials = attrs(''); SCHEMA.animations = attrs('');
+SCHEMA.instance.params = 's';
 
 class SixDError extends Error {
   constructor(code, message, file, line, column) {
@@ -53,10 +56,12 @@ function parse(src, file = 'inline') {
   const take = re => { re.lastIndex = i; const m = re.exec(src); if (m) i = re.lastIndex; return m; };
   const skip = () => { while (take(/\s+|<!--[\s\S]*?-->/y)); };
   const name = t => t.toLowerCase() === 'sixd-scene' ? 'scene' : t.toLowerCase();
+  let root = '';
   function element(depth) {
     const at = i, open = take(/<([a-zA-Z][\w-]*)/y);
     if (!open) fail('E101', 'Expected an element');
     const tag = name(open[1]), node = { tag, attrs:{}, children:[], at };
+    if (!depth) root = tag;
     if (!Object.hasOwn(SCHEMA, tag)) fail('E102', `Unknown element: ${tag}` + suggest(tag, Object.keys(SCHEMA)), at);
     if (depth > 32 || ++count > 2000) fail('E110', 'Scene is too deep or has too many elements', at);
     for (;;) {
@@ -67,6 +72,7 @@ function parse(src, file = 'inline') {
       if (!a) fail('E101', `Malformed attribute in <${tag}>`);
       const key = a[1].toLowerCase(), raw = a[2] ?? a[3] ?? '';
       if (!Object.hasOwn(SCHEMA[tag], key)) { if (tag === 'script') continue; fail('E103', `Unknown attribute "${key}" on <${tag}>` + suggest(key, Object.keys(SCHEMA[tag])), pos); }
+      if (root === 'model' && key !== 'id' && tag !== 'script' && /\{[^{}]+\}/.test(raw)) { (node.templates ??= {})[key] = raw; continue; }
       const v = convert(SCHEMA[tag][key], raw);
       if (v === undefined) fail('E104', `Invalid value "${raw}" for "${key}"`, pos);
       node.attrs[key] = v;
@@ -87,7 +93,7 @@ function parse(src, file = 'inline') {
   }
   skip(); const tree = element(0); skip();
   if (i < src.length) fail('E101', 'Only one root element is allowed');
-  if (tree.tag !== 'scene' && tree.tag !== 'model') throw new SixDError('E101', 'Root must be <scene> or <model>', file);
+  if (!['scene','model','materials','animations'].includes(tree.tag)) throw new SixDError('E101', 'Root must be <scene>, <model>, <materials> or <animations>', file);
   return tree;
 }
 
@@ -433,8 +439,10 @@ const rgb = h => { if (h.length === 4) h = '#' + [...h.slice(1)].map(c => c+c).j
 function build(tree, file = 'inline') {
   const mats = { ...MATERIALS }, meshes = [], lights = [], nodes = new Map(), anims = [], scripts = [], params = [], bodies = [], springs = []; let camera = {}, physics = {};
   let total = 0;
+  const defaults = tree.tag === 'model' ? parameterValues(tree) : new Map();
   (function walk(n, parent, suffix = '') {
-    const a = suffix && n.attrs.id ? { ...n.attrs, id:n.attrs.id + suffix } : n.attrs; let node = parent;
+    const own = n.templates ? fill(n, defaults) : n.attrs;
+    const a = suffix && own.id ? { ...own, id:own.id + suffix } : own; let node = parent;
     if (++total > 3000) throw new SixDError('E110', 'Too many objects. Lower the repeat counts.', file);
     if (n.tag === 'repeat') {
       const count = a.count ?? 2;
@@ -482,30 +490,96 @@ function build(tree, file = 'inline') {
 const worldOf = n => n ? mul(worldOf(n.parent), transform(n.pos.map((v, i) => v + n.ex*(n.attrs.explode?.[i] ?? 0)), n.rot, n.scl)) : transform();
 const within = (n, test) => !!n && (test(n) || within(n.parent, test));
 
+/* Import paths. A source that starts with "../" must keep those leading segments, which URL() would drop. */
+function joinPath(from, src) {
+  if (!from.startsWith('../') || /^([a-z][\w+.-]*:|\/)/i.test(src)) return new URL(src, new URL(from, 'http://x/')).href.replace('http://x/', '');
+  const out = from.split('/').slice(0, -1);
+  for (const part of src.split('/')) {
+    if (part === '..' && out.length && out[out.length-1] !== '..') out.pop();
+    else if (part && part !== '.') out.push(part);
+  }
+  return out.join('/');
+}
+
+/* Model parameters: replaces {expressions} using the model's numeric <parameter> values. */
+function parameterValues(model, text) {
+  const values = new Map(model.children.filter(c => c.tag === 'parameter').map(c => [c.attrs.id, c.attrs.value ?? c.attrs.min ?? 0]));
+  for (const pair of (text ?? '').split(',').map(s => s.trim()).filter(Boolean)) {
+    const [id, value, extra] = pair.split(/\s+/);
+    if (!values.has(id) || extra !== undefined || !Number.isFinite(Number(value))) throw new SixDError('E104', `Invalid model parameter: ${pair}`, 'model');
+    values.set(id, Number(value));
+  }
+  return values;
+}
+function fill(node, values, used) {
+  if (!node.templates) return { ...node.attrs };
+  const attrs = { ...node.attrs };
+  for (const [key, raw] of Object.entries(node.templates)) {
+    const text = raw.replace(/\{([^{}]+)\}/g, (_, expr) => {
+      const filled = expr.replace(/[A-Za-z_]\w*/g, word => { if (!values.has(word)) return word; used?.add(word); return `(${+values.get(word).toFixed(6)})`; });
+      return String(+formula(filled)().toFixed(6));
+    });
+    const value = convert(SCHEMA[node.tag][key], text);
+    if (value === undefined) throw new SixDError('E104', `Invalid value "${raw}" for "${key}"`, 'model');
+    attrs[key] = value;
+  }
+  return attrs;
+}
+
+/* A .6dp project is one JSON file holding every source file and the name of the main one. */
+function packProject(files, main) {
+  if (!Object.hasOwn(files, main)) throw new SixDError('E107', `Main file not in project: ${main}`, main);
+  return JSON.stringify({ format:'6dp', version:1, main, files }, null, 1);
+}
+function openProject(text) {
+  let p; try { p = JSON.parse(text); } catch { p = null; }
+  if (p?.format !== '6dp' || p.version !== 1 || !p.files || !Object.hasOwn(p.files, p.main) || Object.values(p.files).some(s => typeof s !== 'string'))
+    throw new SixDError('E104', 'Not a valid .6dp project', 'project');
+  return { main:p.main, read:async path => { if (!Object.hasOwn(p.files, path)) throw new SixDError('E109', 'File is not in the project', path); return p.files[path]; } };
+}
+/* Wavefront OBJ of the visible shapes, as currently posed. */
+function toOBJ(scene) {
+  const out = ['# 6D Engine export']; let n = 1;
+  scene.meshes.forEach((m, index) => {
+    if (within(m.node, x => !x.visible)) return;
+    const w = worldOf(m.node), { pos } = m.data;
+    out.push(`o ${m.node.id ?? `${m.node.type}_${index}`}`);
+    for (let i = 0; i < pos.length; i += 3) out.push('v ' + [0,1,2].map(k => +(w[k]*pos[i] + w[4+k]*pos[i+1] + w[8+k]*pos[i+2] + w[12+k]).toFixed(5)).join(' '));
+    for (let i = 0; i < pos.length/3; i += 3, n += 3) out.push(`f ${n} ${n+1} ${n+2}`);
+  });
+  return out.join('\n') + '\n';
+}
+
 /* Imports: each instance becomes a group holding a prefixed copy of the model. */
 async function resolve(tree, file, read, stack = [file], cache = new Map()) {
   const models = new Map();
-  const clone = (n, p) => {
-    const a = { ...n.attrs };
-    if (a.id) a.id = `${p}.${a.id}`;
+  const clone = (n, p, values, used) => {
+    const a = fill(n, values, used);
+    if (a.id && n.tag !== 'material') a.id = `${p}.${a.id}`;
     if (n.tag === 'animation' || n.tag === 'body') a.target = `${p}.${a.target}`;
     if (n.tag === 'spring') { a.a = `${p}.${a.a}`; a.b = `${p}.${a.b}`; }
-    return { ...n, attrs:a, children:n.children.map(c => clone(c, p)) };
+    const copy = { ...n, attrs:a, templates:undefined, children:n.children.map(c => clone(c, p, values, used)) };
+    if (n.tag === 'script') copy.prefix = n.prefix ? `${p}.${n.prefix}` : p;
+    return copy;
   };
   async function walk(n) {
     const out = [];
     for (const c of n.children) {
       if (c.tag === 'import') {
-        const path = new URL(c.attrs.src, new URL(file, 'http://x/')).href.replace('http://x/', '');
+        const path = joinPath(file, c.attrs.src);
         if (stack.includes(path)) throw new SixDError('E111', `Circular import: ${[...stack, path].join(' -> ')}`, file);
         if (!cache.has(path)) cache.set(path, read(path).then(src => resolve(parse(src, path), path, read, [...stack, path], cache)));
         const model = await cache.get(path);
+        if (model.tag === 'materials' || model.tag === 'animations') { out.push(...model.children); continue; }
         if (model.tag !== 'model') throw new SixDError('E112', `${path} is not a <model>`, file);
         models.set(c.attrs.as, model);
       } else if (c.tag === 'instance') {
-        const { model, ...attrs } = c.attrs, m = models.get(model);
+        const { model, params, ...attrs } = c.attrs, m = models.get(model);
+        if (c.templates) throw new SixDError('E104', '<instance> attributes cannot use {parameters}', file);
         if (!m || !attrs.id) throw new SixDError('E107', m ? '<instance> needs an id' : `Unknown model: ${model} (import it first)`, file);
-        out.push({ tag:'group', attrs, children:m.children.map(k => clone(k, attrs.id)) });
+        const values = parameterValues(m, params), used = new Set(), children = m.children.map(k => clone(k, attrs.id, values, used));
+        /* Parameters consumed by {templates} are build settings, not scene sliders. */
+        out.push({ tag:'group', attrs, children:children.filter(k => !(k.tag === 'parameter' && used.has(k.attrs.id.slice(attrs.id.length+1)))) });
       } else { await walk(c); out.push(c); }
     }
     n.children = out;
@@ -636,7 +710,7 @@ function compile(code, host, firstLine) {
         if (h.event !== event || h.off) continue;
         const o = scope(globals), name = h.params[0];
         if (event === 'change') { if (name !== args[0]) continue; if (h.params[1]) o.v.set(h.params[1], args[1]); }
-        else if (node && name && host.nodes.has(name)) { if (!within(node, n => n.id === name)) continue; }
+        else if (node && name && host.nodes.has(name)) { const id = host.local?.(name) ?? name; if (!within(node, n => n.id === id)) continue; }
         else h.params.forEach((n, i) => o.v.set(n, node ?? args[i]));
         try { run(h.body, o); } catch (e) { if (!(e && 'ret' in e)) { h.off = true; host.report(e); } }
       }
@@ -689,7 +763,7 @@ function createRuntime(scene) {
         if (Object.hasOwn(PROPS, key)) return o[PROPS[key][0]][PROPS[key][1]];
         if (key === 'visible' || key === 'id') return o[key];
         if (Object.hasOwn(api(o), key)) return api(o)[key];
-        const child = scene.nodes.get(`${o.id}.${key}`); if (child) return child;
+        const child = scene.nodes.get(`${o.id}.${key}`) ?? anims.get(`${o.id}.${key}`); if (child) return child;
       }
       throw new SixDError('E203', `Unknown property or method: ${key}`, scene.file, line);
     },
@@ -699,6 +773,11 @@ function createRuntime(scene) {
       else throw new SixDError('E204', `Cannot set ${key}`, scene.file, line);
     }
   };
+  /* A model's script sees its own instance first: its ids need no prefix, and "self" is the instance. */
+  function scoped(prefix) {
+    const local = name => name === 'self' ? prefix : scene.nodes.has(`${prefix}.${name}`) || anims.has(`${prefix}.${name}`) ? `${prefix}.${name}` : name;
+    return { ...host, local, nodes:{ has:name => scene.nodes.has(local(name)) }, global:(name, line) => host.global(local(name), line) };
+  }
   function animation(a) {
     const node = scene.nodes.get(a.target), [group, axis] = String(a.property).split('.');
     const field = { position:'pos', rotation:'rot', scale:'scl' }[group], i = { x:0, y:1, z:2 }[axis];
@@ -737,7 +816,7 @@ function createRuntime(scene) {
       else try { sim = SixD.physics(scene, node => scripts.forEach(s => s.fire('collision', node))); } catch (e) { report(new SixDError('E104', e.message, scene.file)); }
     }
     for (const p of scene.params) values.set(p.id, p.value);
-    scripts = scene.scripts.map(s => compile(s.code, host, s.line));
+    scripts = scene.scripts.map(s => compile(s.code, s.prefix ? scoped(s.prefix) : host, s.line));
     try { scripts.forEach(s => s.init()); scripts.forEach(s => s.fire('initialize')); scene.params.forEach(p => change(p.id)); } catch (e) { report(e); }
   }
   start();
@@ -1052,21 +1131,36 @@ function view(el, scene) {
 async function load({ container, source, code, read: reader }) {
   const el = typeof container === 'string' ? document.querySelector(container) : container;
   if (!el) throw new SixDError('E107', `Container not found: ${container}`, 'load');
-  const file = source ?? 'inline';
+  let file = source ?? 'inline';
+  const files = {};
   try {
-    const read = reader ?? (async path => {
+    let read = reader ?? (async path => {
       const res = await fetch(path).catch(() => null);
       if (!res || !res.ok) throw new SixDError('E109', 'File could not be loaded. Check the path and serve the folder over http.', path);
       return res.text();
     });
-    if (code === undefined) code = await read(source);
-    return view(el, build(await resolve(parse(code, file), file, read), file));
+    if (code === undefined && file.endsWith('.6dp')) { const project = openProject(await read(file)); file = project.main; read = project.read; }
+    if (code === undefined) code = await read(file);
+    files[file] = code;
+    const scene = build(await resolve(parse(code, file), file, async path => (files[path] = await read(path))), file);
+    const api = view(el, scene);
+    api.export = format => {
+      if (format === 'obj') return toOBJ(scene);
+      if (format === '6d') return code;
+      if (format === '6dp') return packProject(files, file);
+      throw new SixDError('E104', 'export format must be obj, 6d or 6dp', file);
+    };
+    api.save = name => {
+      const link = document.createElement('a'), url = URL.createObjectURL(new Blob([api.export(name.split('.').pop())], { type:'text/plain' }));
+      link.href = url; link.download = name; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+    return api;
   } catch (error) {
     const pre = document.createElement('pre'); pre.textContent = error.message; pre.style.cssText = 'white-space:pre-wrap;color:#FFAD80'; el.replaceChildren(pre);
     throw error;
   }
 }
-const SixD = { schema:SCHEMA, version:'1.0.0-alpha.16', load, parse, build, resolve, createRuntime, SixDError, packLights, lightMatrix, bounds, toLocal };
+const SixD = { schema:SCHEMA, version:'1.0.0-alpha.18', load, parse, build, resolve, createRuntime, SixDError, packLights, lightMatrix, bounds, toLocal, packProject, openProject, toOBJ };
 if (typeof module !== 'undefined') module.exports = SixD;
 root.SixD = SixD;
 if (root.document) {

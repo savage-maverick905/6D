@@ -138,3 +138,33 @@ console.log('Procedural tests passed');
   dr.fire('dragEnd', drag.nodes.get('d')); assert(seen === 'd' && drag.nodes.get('d').color === '#ff0000');
   console.log('View tool tests passed');
 }
+(async () => {
+  const files = {
+    '../site/scene.6d': '<scene><import src="../models/arm.6d" as="Arm"/><instance id="a" model="Arm"/><instance id="b" model="Arm" position="3 0 0"/><script>on initialize() { b.lift.pause(); }</script></scene>',
+    '../models/arm.6d': '<model><box id="hand"/><animation id="lift" target="hand" property="position.y" from="0" to="1" duration="1s" autoplay="false"/><script>lift.play(); on click(hand) { self.move(0, 0, 1); hand.setColor("#ff0000"); }</script></model>'
+  };
+  const scene = SixD.build(await SixD.resolve(SixD.parse(files['../site/scene.6d']), '../site/scene.6d', async p => { assert(files[p], p); return files[p]; }));
+  const rt = SixD.createRuntime(scene), node = id => scene.nodes.get(id);
+  rt.fire('click', node('a.hand'));
+  assert(node('a').pos[2] === 1 && node('b').pos[2] === 0 && node('a.hand').color === '#ff0000' && !node('b.hand').color);
+  rt.step(.5);
+  assert(Math.abs(node('a.hand').pos[1] - .5) < 1e-9 && node('b.hand').pos[1] === 0);
+  console.log('Model script tests passed');
+})().catch(e => { console.error(e); process.exit(1); });
+(async () => {
+  const files = {
+    'main.6d': '<scene><import src="look.6dmat"/><import src="move.6da"/><import src="leg.6dc" as="Leg"/><instance id="a" model="Leg" params="h 4"/><instance id="b" model="Leg"/></scene>',
+    'look.6dmat': '<materials><material id="oak" color="#aa7744"/></materials>',
+    'move.6da': '<animations><animation id="go" target="a" property="position.x" from="0" to="2" duration="1s"/></animations>',
+    'leg.6dc': '<model><parameter id="h" value="2"/><material id="tip" color="#000000"/><box id="post" size="0.2 {h} 0.2" position="0 {h/2} 0" material="oak"/><sphere radius="0.1" material="tip"/></model>'
+  };
+  const open = SixD.openProject(SixD.packProject(files, 'main.6d'));
+  const scene = SixD.build(await SixD.resolve(SixD.parse(await open.read(open.main)), open.main, open.read));
+  assert(scene.nodes.get('a.post').pos[1] === 2 && scene.nodes.get('b.post').pos[1] === 1 && scene.params.length === 0 && scene.anims.length === 1);
+  const obj = SixD.toOBJ(scene);
+  assert(obj.includes('o a.post') && /v \S+ 4 /.test(obj) && obj.includes('\nf 1 2 3\n'));
+  assert.equal(SixD.build(SixD.parse(files['leg.6dc'].replace('material="oak"', ''))).nodes.get('post').pos[1], 1);
+  await assert.rejects(SixD.resolve(SixD.parse(files['main.6d'].replace('h 4', 'zz 4')), 'main.6d', open.read), /E104/);
+  assert.throws(() => SixD.openProject('{}'), /E104/);
+  console.log('File and export tests passed');
+})().catch(e => { console.error(e); process.exit(1); });

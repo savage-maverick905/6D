@@ -64,3 +64,6 @@ Restyled pages, installable app, Studio Run and Live, keyless limited keys, defa
 
 ## 1.0.0-alpha.28
 Design tokens, phone-first Studio with panel tabs, desktop IDE grid, 6DL highlighting, new hero text.
+
+## 1.0.0-alpha.29
+Studio IDE layout: menus, viewport tool shelves with SVG icons, outliner, grouped properties, editor tab, status bar.

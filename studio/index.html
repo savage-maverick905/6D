@@ -210,45 +210,4 @@ openDb().then(show);
 </html>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('../sw.js').catch(()=>{});</script>
 <link rel="stylesheet" href="/theme.css"><script src="/app.js"></script>
-<style>
-body{height:100dvh;display:flex;flex-direction:column;overflow:hidden;margin:0}
-header,.bar{flex:none;flex-wrap:nowrap!important;overflow-x:auto;background:var(--bg2);border-bottom:1px solid var(--line);padding:6px 8px;gap:6px}
-header>*,.bar>*{flex:none;white-space:nowrap}header strong{font-family:var(--head)}
-button,select,.open{min-height:36px;padding:5px 10px;font-size:13px!important}
-#run{order:-1}
-main{flex:1;min-height:0;display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr);gap:0;padding:0}
-main>*{grid-area:1/1;min-width:0;min-height:0;height:auto!important;max-height:none!important;overflow:auto;background:var(--panel);visibility:hidden}
-#view{background:radial-gradient(#202530,#0B0D12);border:0;overflow:hidden}
-#code{display:flex;border:0;background:var(--bg2)}
-#tree,#props{padding:8px}
-#tree button{border:0!important;background:none;min-height:30px}#tree button.on{background:var(--raised);color:var(--cyan)}
-#log{grid-area:2/1;visibility:visible;max-height:72px!important;margin:0;padding:4px 10px;font:12px var(--mono);color:var(--err);border-top:1px solid var(--line);background:var(--bg2)}
-body[data-tab=view] #view,body[data-tab=code] #code,body[data-tab=tree] #tree,body[data-tab=props] #props{visibility:visible}
-#tabs{flex:none;display:grid;grid-template-columns:repeat(4,1fr);background:var(--bg2);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-#tabs button{border:0!important;border-top:2px solid transparent!important;border-radius:0!important;background:none;min-height:48px;color:var(--muted)}
-#tabs button[aria-pressed=true]{color:var(--text);border-top-color:var(--hot)!important}
-.ed{position:relative;flex:1;min-width:0}
-.ed>*{position:absolute;inset:0;width:100%;height:100%;margin:0!important;padding:8px!important;border:0!important;border-radius:0!important;font:14px/20px var(--mono)!important;white-space:pre!important;box-sizing:border-box;tab-size:2}
-#hl{overflow:hidden;pointer-events:none;background:none!important}
-.ed textarea{background:none!important;color:transparent!important;caret-color:var(--text)}
-#gutter{font:14px/20px var(--mono)!important;border-radius:0!important;margin:0;color:var(--muted)}
-.t{color:var(--hot)}.a{color:var(--cyan)}.s{color:var(--ok)}.c{color:var(--muted);font-style:italic}
-@media(min-width:900px){
-#tabs{display:none}
-main{grid-template:minmax(0,3fr) minmax(0,2fr) auto/220px minmax(0,1fr) 260px;gap:1px;background:var(--line)}
-main>*{visibility:visible}
-#tree{grid-area:1/1/3/2}#view{grid-area:1/2}#code{grid-area:2/2;border-top:2px solid var(--hot)}#props{grid-area:1/3/3/4}#log{grid-area:3/1/4/4}
-}
-</style>
-<script>
-/* Phone panels stay laid out (only hidden), so the 3D canvas keeps its size. */
-{
-  const bar = document.createElement('nav'); bar.id = 'tabs'; bar.setAttribute('aria-label', 'Panels');
-  const open = tab => { document.body.dataset.tab = tab; for (const b of bar.children) b.setAttribute('aria-pressed', b.dataset.tab === tab); };
-  for (const [tab, name] of [['view', '3D view'], ['tree', 'Scene'], ['code', 'Code'], ['props', 'Properties']]) {
-    const b = document.createElement('button'); b.dataset.tab = tab; b.textContent = name; b.onclick = () => open(tab); bar.append(b);
-  }
-  document.body.append(bar); open('view');
-  document.getElementById('run').addEventListener('click', () => open('view'));
-}
-</script>
+<link rel="stylesheet" href="ide.css"><script src="ide.js"></script>

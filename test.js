@@ -64,7 +64,7 @@ assert.throws(() => make('<repeat count="200"><repeat count="200"><box/></repeat
 console.log('Procedural tests passed');
 (async () => {
   const lessons = require('./academy/lessons.js'), failures = [], log = console.error;
-  assert.equal(lessons.length, 56);
+  assert.equal(lessons.length, 70);
   for (const [i, l] of lessons.entries()) for (const body of [l[4], l[7]]) {
     const tree = await SixD.resolve(SixD.parse(`<scene>\n${body}\n</scene>`), 'lesson.6ds', async p => lessons.FILES[p]);
     console.error = m => failures.push(m);

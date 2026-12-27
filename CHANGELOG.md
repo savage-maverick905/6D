@@ -55,3 +55,6 @@ Studio camera views, focus, grid, explode, Delete and Ctrl+D shortcuts.
 
 ## 1.0.0-alpha.25
 Supercar example and Academy glossary.
+
+## 1.0.0-alpha.26
+Lessons 57-70, element reference, ES module entry, offline cache, device checklist.

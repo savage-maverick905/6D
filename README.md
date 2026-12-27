@@ -1,4 +1,4 @@
-# 6D Engine 1.0.0-alpha.25
+# 6D Engine 1.0.0-alpha.26
 
 Run: `python -m http.server`, then open http://localhost:8000. Test: `node test.js`.
 

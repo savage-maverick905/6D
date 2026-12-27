@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><link rel="manifest" href="/manifest.webmanifest">
 <title>6D guided lesson</title>
 <style>body{background:#1E1E1E;color:#F2F2F2;font:16px/1.5 system-ui,sans-serif;max-width:720px;margin:auto;padding:12px}#view{height:45vh}button{margin:4px 4px 0 0;padding:8px 12px}input{width:100%}</style>
 <div id="view"></div>
@@ -34,3 +34,4 @@ SixD.load({ container: '#view', code: $('source').value.trim() }).then(viewer =>
 }).catch(e => { $('info').textContent = e.message; });
 </script>
 </html>
+<link rel="stylesheet" href="/theme.css"><script src="/app.js"></script>

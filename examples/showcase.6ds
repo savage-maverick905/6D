@@ -1,0 +1,17 @@
+<scene>
+  <camera position="6 5 9" target="0 1.5 0"/>
+  <physics ground="0"/>
+  <plane width="12" depth="8" color="#222933"/>
+  <gear id="gear" position="-3.5 1.5 0" rotation="90 0 0" teeth="18" radius="1" thickness="0.3" hole-radius="0.2" color="#ff6a1f"/>
+  <animation target="gear" property="rotation.z" from="0" to="360" duration="6s" loop="true"/>
+  <sphere id="bob" position="1.5 3 0" radius="0.35" material="steel"/>
+  <body target="bob" hinge="0 3 0"/>
+  <sphere id="ball" position="3 4 0" radius="0.4" color="#4cc9f0"/>
+  <body target="ball" bounce="0.85"/>
+  <box id="crate" position="-1 4 1.5" color="#8b5a2b"/>
+  <body target="crate" spin="0 120 0"/>
+  <subtract><box position="3.5 0.8 -2" size="1.6 1.6 1.6"/><sphere position="3.5 0.8 -2" radius="1"/></subtract>
+  <step label="Gear" description="Animated part." target="gear"/>
+  <step label="Pendulum" description="Swings on a hinge." target="bob"/>
+  <question text="What swings?" options="Ball|Pendulum" answer="Pendulum"/>
+</scene>

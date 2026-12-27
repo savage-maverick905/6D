@@ -12,6 +12,7 @@ module.exports = (req, res) => {
       try { host = new URL(req.headers.referer).hostname; } catch {}
       if (host !== data.domain) return res.status(403).send('This key is not allowed on this domain');
     }
+    if (data.limited && (req.query.file || 'engine') !== 'engine') return res.status(403).send('This key covers the engine only');
     const file = FILES[req.query.file || 'engine'];
     if (!file) return res.status(404).send('Unknown file');
     res.setHeader('Content-Type', 'text/javascript; charset=utf-8');

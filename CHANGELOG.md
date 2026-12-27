@@ -58,3 +58,6 @@ Supercar example and Academy glossary.
 
 ## 1.0.0-alpha.26
 Lessons 57-70, element reference, ES module entry, offline cache, device checklist.
+
+## 1.0.0-alpha.27
+Restyled pages, installable app, Studio Run and Live, keyless limited keys, default admin password, showcase scene.

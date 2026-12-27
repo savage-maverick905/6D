@@ -1,0 +1,11 @@
+:root{--bg:#07090d;--panel:#0d1118;--line:#1f2937;--text:#dbe4ee;--hot:#ff6a1f}
+html{touch-action:pan-x pan-y}
+body{background:var(--bg) linear-gradient(var(--line) 1px,transparent 1px) 0 0/100% 48px!important;color:var(--text)!important}
+button,.btn,select,input,textarea,pre,.card,#hero,#view,#code{border-radius:2px!important}
+button,.btn,select,input{border:1px solid var(--line);background:var(--panel);color:var(--text)}
+.btn:not(.ghost),button.main,#run{background:var(--hot)!important;color:#07090d!important;border-color:var(--hot)!important}
+input,select,textarea{font-size:16px!important}
+.card,pre,#hero{background:var(--panel)!important;border-color:var(--line)!important}
+.card{border-left:2px solid var(--hot)!important}
+h1,h2{letter-spacing:-.02em}h1 span{background:none!important;-webkit-text-fill-color:var(--hot);color:var(--hot)}
+a{color:#4cc9f0}

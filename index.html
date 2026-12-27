@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><link rel="manifest" href="/manifest.webmanifest">
 <title>6D Engine: build 3D with code</title>
 <meta name="description" content="A lightweight 3D modelling and simulation engine with its own language, for the web.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&display=swap">
@@ -47,11 +47,13 @@ footer{color:#aaa;border-top:1px solid #383838;margin-top:48px}
 &lt;/sixd-scene&gt;
 &lt;script src="6d-engine.js"&gt;&lt;/script&gt;</pre>
 </section>
+<section><h2>Every page</h2><div class="grid">
+<a class="card" href="studio/">Studio editor</a><a class="card" href="academy/">Academy</a><a class="card" href="academy/glossary.html">Glossary</a><a class="card" href="examples/lesson.html">Parts lesson</a><a class="card" href="examples/physics.html">Physics</a><a class="card" href="examples/parts.html">Mechanics</a><a class="card" href="examples/guided.html">Guided steps</a><a class="card" href="examples/car.html">Car</a><a class="card" href="demo.html">Reuse models</a></div></section>
 <section id="keys">
   <h2>API keys</h2>
-  <p>One key per project, so you can switch any of them off. Creating keys needs the owner’s admin password. A key does not stop visitors copying the engine.</p>
+  <p>One key per project, so you can switch any of them off. With the admin password you get a full key. Without it you get a 7-day, engine-only key tied to one domain. A key does not stop visitors copying the engine.</p>
   <form id="form" class="card">
-    <label>Admin password<input name="password" type="password" required autocomplete="current-password"></label>
+    <label>Admin password<input name="password" type="password" placeholder="Leave empty for a 7-day, engine-only key (domain needed)" autocomplete="current-password"></label>
     <label>Project name<input name="project" required maxlength="40"></label>
     <label>Allowed domain (optional)<input name="domain" placeholder="myapp.vercel.app"></label>
     <button>Create key</button>
@@ -95,3 +97,4 @@ $('form').onsubmit = async event => {
 list();
 </script>
 </html>
+<link rel="stylesheet" href="/theme.css"><script src="/app.js"></script>

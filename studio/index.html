@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><link rel="manifest" href="/manifest.webmanifest">
 <title>6D Studio</title>
 <style>
 *{box-sizing:border-box}
@@ -31,7 +31,7 @@ textarea{flex:1;min-width:0;background:#171717;color:#F2F2F2;resize:none;white-s
   <select id="add" aria-label="Add shape"><option value="">Add shape</option></select>
   <button id="duplicate">Duplicate</button><button id="delete">Delete</button>
   <button id="undo">Undo</button><button id="redo">Redo</button>
-  <button id="play">Play</button><button id="pause">Pause</button><button id="reset">Reset</button>
+  <button id="run" title="Ctrl+Enter">▶ Run</button><label><input id="live" type="checkbox"> Live</label><button id="play">Play</button><button id="pause">Pause</button><button id="reset">Reset</button>
   <select id="cutAxis" aria-label="Cross-section axis"><option value="">No section</option><option value="x">Section X</option><option value="y">Section Y</option><option value="z">Section Z</option></select>
   <input id="cutAt" type="range" min="-5" max="5" step="0.05" value="0" aria-label="Cross-section position">
   <button id="measure">Measure</button>
@@ -107,6 +107,8 @@ function panels() {
 }
 function refresh(delay = 0) {
   clearTimeout(timer); gutter(); save();
+  /* Typing passes a delay; it only runs the preview when Live is on. */
+  if (delay && !$('live').checked) return;
   timer = setTimeout(async () => {
     panels(); const id = ++run;
     scene?.destroy(); scene = null;
@@ -143,6 +145,8 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Delete') $('delete').click();
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); $('duplicate').click(); }
 });
+$('run').onclick = () => refresh();
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); refresh(); } });
 $('measure').onclick = () => {
   const id = selectedId();
   if (!scene || id === undefined) return log('Select an object that has an id, then press Measure.');
@@ -195,3 +199,12 @@ openDb().then(show);
 </script>
 </html>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('../sw.js').catch(()=>{});</script>
+<link rel="stylesheet" href="/theme.css"><script src="/app.js"></script>
+<style>
+header,.bar{background:var(--panel);border-bottom:1px solid var(--line);padding:4px 8px}
+main{gap:1px;padding:0;background:var(--line)}main>*{background:var(--bg);min-width:0}
+#code{border:0;border-top:2px solid var(--hot)}#view{border:0}
+#log{margin:0;padding:6px 10px;background:var(--panel);border-top:1px solid var(--line);min-height:28px}
+button,select{padding:5px 9px}
+@media(min-width:900px){body{height:100dvh;display:flex;flex-direction:column;overflow:hidden}main{flex:1;min-height:0;grid-template-columns:210px 1.1fr 1fr 230px;grid-template-rows:1fr auto}#view,#code{height:auto;min-height:0}}
+</style>

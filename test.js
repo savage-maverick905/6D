@@ -23,6 +23,15 @@ console.log('All tests passed');
   await assert.rejects(SixD.resolve(SixD.parse(await loop()), 'a.6dm', loop), /E111/);
   console.log('Phase 2 tests passed');
 })().catch(e => { console.error(e); process.exit(1); });
+{
+  const physics = require('./6d-physics.js'), make = s => { const scene = SixD.build(SixD.parse(s)); return { sim:physics(scene, () => {}), node:scene.nodes.get('a') }; };
+  const spun = make('<scene><physics gravity="0"/><box id="a"/><body target="a" spin="0 90 0"/></scene>');
+  spun.sim.step(.5); assert(Math.abs(spun.node.rot[1] - 45) < .01);
+  const swing = make('<scene><physics/><box id="a" position="1 3 0"/><body target="a" hinge="0 3 0"/></scene>');
+  assert(swing.sim.step(.2)); assert(swing.node.pos[1] < 3 && swing.node.rot[2] < 0);
+  assert(Math.abs(Math.hypot(swing.node.pos[0], swing.node.pos[1] - 3) - 1) < 1e-6);
+  console.log('Rotation and hinge tests passed');
+}
 const Edit = require('./studio/edit.js');
 let src = '<scene>\n  <box id="box1"/>\n</scene>';
 const first = () => SixD.parse(src).children[0];

@@ -1,4 +1,4 @@
-# 6D Engine 1.0.0-alpha.18
+# 6D Engine 1.0.0-alpha.19
 
 Run: `python -m http.server`, then open http://localhost:8000. Test: `node test.js`.
 
@@ -64,7 +64,7 @@ Open `academy/index.html`. Lessons 1 to 56 (Modules 1 to 8) are written, with pr
 Not yet: physics, cross-sections, measurement, guided steps, extrude, lathe, custom meshes, booleans.
 
 ## Physics (optional: 6d-physics.js)
-`<physics gravity ground>`, `<body target mass velocity bounce friction fixed collider>`, `<spring a b stiffness damping length>`. Scripts: applyForce (one frame), setVelocity, `on collision(id)`. Limits: top-level shapes only, no rotation, torque or joints, sphere or axis-aligned box colliders, not scientifically validated.
+`<physics gravity ground>`, `<body target mass velocity bounce friction fixed collider>`, `<spring a b stiffness damping length>`. Scripts: applyForce (one frame), setVelocity, `on collision(id)`. Limits: top-level shapes only, `spin` (deg/s) and `torque` (N·m) rotate a body; `hinge="x y z"` with `axis="x|y|z"` pins it to a world point. Colliders do not rotate, hinged bodies ignore collisions and ground, free spin uses one averaged inertia, no body-to-body joints, sphere or axis-aligned box colliders, not scientifically validated.
 
 ## Procedural shapes
 `<extrude points="x z, ..." height>` (simple outline, no holes), `<lathe points="radius y, ...">`, `<mesh vertices="x y z, ..." faces="0 1 2, ...">`, `<repeat count offset rotate>` (ids inside become id.0, id.1, ...). Not yet: holes in extrusions, parametric surfaces, booleans. See examples/parts.html.

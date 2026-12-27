@@ -34,3 +34,6 @@ Scripts in models, script control of instance animations, fix for imports when t
 
 ## 1.0.0-alpha.18
 Model parameters, .6dmat/.6da/.6dc/.6dp files, export and save. Fixed materials defined inside models. Phase 3 complete.
+
+## 1.0.0-alpha.19
+Phase 4, part 1: body spin, constant torque and world hinges.
